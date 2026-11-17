@@ -1,0 +1,189 @@
+name: Mobile release
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Store to upload to
+        type: choice
+        options:
+          - both
+          - ios
+          - android
+        default: both
+      app_version:
+        description: Store version (for example, 0.1.0)
+        required: true
+        type: string
+      build_number:
+        description: Unused positive build number greater than the last store build
+        required: true
+        type: string
+      upload:
+        description: Upload signed builds to the selected stores
+        type: boolean
+        default: true
+      play_format:
+        description: AAB for new apps, APK only for eligible legacy apps
+        type: choice
+        options:
+          - aab
+          - apk
+        default: aab
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-store-release
+  cancel-in-progress: false
+
+env:
+  APP_VERSION: ${{ inputs.app_version }}
+  BUILD_NUMBER: ${{ inputs.build_number }}
+  CI_SIGNED: 'true'
+  SUPABASE_PROJECT_URL: ${{ vars.SUPABASE_PROJECT_URL }}
+  SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+  FASTLANE_SKIP_UPDATE_CHECK: '1'
+  FASTLANE_OPT_OUT_USAGE: '1'
+  FASTLANE_VERSION: '2.241.2'
+
+jobs:
+  verify-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the default branch for store uploads
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "Run store releases from the default branch." >&2
+            exit 1
+          fi
+
+  test:
+    needs: verify-branch
+    uses: ./.github/workflows/mobile-ci.yml
+
+  android:
+    name: Signed Android build and Google Play internal upload
+    if: inputs.platform != 'ios'
+    needs: test
+    environment: google-play
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ANDROID_APPLICATION_ID: ${{ vars.ANDROID_APPLICATION_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: android
+      - name: Build signed AAB and APK
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: bash tools/ci/build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-signed-${{ inputs.build_number }}
+          path: |
+            ${{ runner.temp }}/mobile/LastHegemon.apk
+            ${{ runner.temp }}/mobile/LastHegemon.aab
+          if-no-files-found: error
+      - uses: ruby/setup-ruby@v1
+        if: inputs.upload
+        with:
+          ruby-version: '3.4'
+      - name: Install Fastlane
+        if: inputs.upload
+        run: gem install fastlane --no-document --version "$FASTLANE_VERSION"
+      - name: Upload to Google Play internal testing
+        if: inputs.upload
+        env:
+          PLAY_FORMAT: ${{ inputs.play_format }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          : "${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:?Missing Google Play service account key}"
+          umask 077
+          credentials="$RUNNER_TEMP/play-service-account.json"
+          trap 'rm -f "$credentials"' EXIT
+          printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$credentials"
+          fastlane supply --json_key "$credentials" --package_name "$ANDROID_APPLICATION_ID" \
+            --track internal --release_status completed \
+            "--$PLAY_FORMAT" "$RUNNER_TEMP/mobile/LastHegemon.$PLAY_FORMAT" \
+            --skip_upload_metadata true --skip_upload_images true \
+            --skip_upload_screenshots true --skip_upload_changelogs true
+
+  ios:
+    name: Signed iOS build and TestFlight upload
+    if: inputs.platform != 'android'
+    needs: test
+    environment: testflight
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: ios
+      - name: Archive and sign IPA
+        env:
+          APPLE_CERTIFICATE_P12_B64: ${{ secrets.APPLE_CERTIFICATE_P12_B64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_B64 }}
+        run: bash tools/ci/build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-signed-${{ inputs.build_number }}
+          path: ${{ runner.temp }}/mobile/LastHegemon.ipa
+          if-no-files-found: error
+      - uses: ruby/setup-ruby@v1
+        if: inputs.upload
+        with:
+          ruby-version: '3.4'
+      - name: Install Fastlane
+        if: inputs.upload
+        run: gem install fastlane --no-document --version "$FASTLANE_VERSION"
+      - name: Upload to TestFlight
+        if: inputs.upload
+        env:
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_KEY_P8_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          api_key="$RUNNER_TEMP/app-store-connect.json"
+          trap 'rm -f "$api_key"' EXIT
+          python3 - "$api_key" <<'PY'
+          import base64
+          import json
+          import os
+          import sys
+
+          key = {
+              "key_id": os.environ["APP_STORE_CONNECT_KEY_ID"],
+              "issuer_id": os.environ["APP_STORE_CONNECT_ISSUER_ID"],
+              "key": base64.b64decode(os.environ["APP_STORE_CONNECT_KEY_P8_B64"]).decode("utf-8"),
+          }
+          if not key["key_id"] or not key["issuer_id"] or "BEGIN PRIVATE KEY" not in key["key"]:
+              raise SystemExit("Set all three App Store Connect API key secrets.")
+          with open(sys.argv[1], "w", encoding="utf-8") as output:
+              json.dump(key, output)
+          PY
+          fastlane pilot upload --api_key_path "$api_key" \
+            --ipa "$RUNNER_TEMP/mobile/LastHegemon.ipa" --skip_waiting_for_build_processing true

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+    <defs>
+      <radialGradient id="plate"><stop stop-color="#481824" stop-opacity=".96"/><stop offset="1" stop-color="#081827" stop-opacity=".98"/></radialGradient>
+      <linearGradient id="metal" x1=".2" y1="0" x2=".85" y2="1"><stop stop-color="#FF758A"/><stop offset=".5" stop-color="#982D48"/><stop offset="1" stop-color="#FF758A"/></linearGradient>
+      <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <path d="M128 12 L213 55 L225 142 L181 211 L128 242 L75 211 L31 142 L43 55 Z" fill="#FF758A" opacity=".22" filter="url(#glow)"/>
+    <path d="M128 17 L209 59 L220 142 L177 207 L128 234 L79 207 L36 142 L47 59 Z" fill="url(#plate)" stroke="url(#metal)" stroke-width="5"/>
+    <path d="M128 31 L196 66 L205 138 L169 196 L128 220 L87 196 L51 138 L60 66 Z" fill="none" stroke="#FF758A" opacity=".33" stroke-width="2"/>
+    <path d="M65 69 L81 53 M175 53 L191 69 M58 148 L76 185 M198 148 L180 185" stroke="#FF758A" opacity=".55" stroke-width="4"/>
+    <path d="M91 58 H165" stroke="#FF758A" stroke-width="3" opacity=".6"/>
+    <g><path d="M128 84 L143 117 L180 121 L152 145 L161 181 L128 162 L95 181 L104 145 L76 121 L113 117 Z" fill="none" stroke="#FF758A" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M128 104 L138 129 L164 131 L144 149 L150 174 L128 160 L106 174 L112 149 L92 131 L118 129 Z" fill="#FF758A"/></g>
+    <path d="M99 200 H157" stroke="#FF758A" stroke-width="3" opacity=".73"/>
+    <circle cx="128" cy="200" r="3" fill="#FF758A"/>
+    <circle cx="128" cy="28" r="3" fill="#FF758A"/>
+    </svg>
