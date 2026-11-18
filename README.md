@@ -131,7 +131,8 @@ godot --headless --path . --script tests/mission_rules_test.gd
 
 In **GitHub → Settings → Environments**, create `testflight` and `google-play`.
 Add the matching variables and secrets to each environment. In each environment,
-restrict deployments to your default branch. The app IDs must match the app
+allow your default branch for manual releases and add a **Tag** rule for
+`mobile-v*` to enable tag-triggered releases. The app IDs must match the app
 records in the stores.
 
 | Environment | GitHub variables |
@@ -173,7 +174,23 @@ To configure online missions in store builds, add repository variables
 `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISHABLE_KEY` together. These public
 client values are packaged in `supabase.cfg`.
 
-### Build and upload a release
+### Publish automatically from a release tag
+
+Once store signing and first-upload setup are complete, tag a commit on the
+default branch with the app version and an unused build number.
+
+```sh
+git tag mobile-v0.1.0-build.2
+git push origin mobile-v0.1.0-build.2
+```
+
+The tag starts **Mobile release**, which runs the game tests, signs the selected
+platform builds, and uploads to TestFlight and Google Play Internal testing.
+Tag releases use an AAB for Google Play. To publish only one platform from
+tags, set the repository variable `MOBILE_RELEASE_PLATFORM` to `android` or
+`ios`. It defaults to `both`.
+
+### Build and upload a release manually
 
 1. In GitHub, open **Actions → Mobile release → Run workflow** and select the
    default branch.

@@ -1,6 +1,8 @@
 name: Mobile release
 
 on:
+  push:
+    tags: ['mobile-v*']
   workflow_dispatch:
     inputs:
       platform:
@@ -39,8 +41,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  APP_VERSION: ${{ inputs.app_version }}
-  BUILD_NUMBER: ${{ inputs.build_number }}
   CI_SIGNED: 'true'
   SUPABASE_PROJECT_URL: ${{ vars.SUPABASE_PROJECT_URL }}
   SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
@@ -49,30 +49,89 @@ env:
   FASTLANE_VERSION: '2.241.2'
 
 jobs:
-  verify-branch:
+  release-config:
+    name: Validate release ref and version
     runs-on: ubuntu-24.04
+    outputs:
+      platform: ${{ steps.config.outputs.platform }}
+      app-version: ${{ steps.config.outputs.app_version }}
+      build-number: ${{ steps.config.outputs.build_number }}
+      upload: ${{ steps.config.outputs.upload }}
+      play-format: ${{ steps.config.outputs.play_format }}
     steps:
-      - name: Require the default branch for store uploads
+      - uses: actions/checkout@v5
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Resolve release configuration
+        id: config
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TAG_RELEASE_PLATFORM: ${{ vars.MOBILE_RELEASE_PLATFORM }}
+          PLATFORM: ${{ inputs.platform }}
+          APP_VERSION: ${{ inputs.app_version }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          UPLOAD: ${{ inputs.upload }}
+          PLAY_FORMAT: ${{ inputs.play_format }}
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-            echo "Run store releases from the default branch." >&2
+          set -euo pipefail
+          version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+          build_pattern='[1-9][0-9]{0,8}'
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            if [[ ! "$GITHUB_REF" =~ ^refs/tags/mobile-v($version_pattern)-build\.($build_pattern)$ ]]; then
+              echo "::error::Use a mobile-vX.Y.Z-build.N release tag, for example mobile-v0.1.0-build.2."
+              exit 1
+            fi
+            APP_VERSION="${BASH_REMATCH[1]}"
+            BUILD_NUMBER="${BASH_REMATCH[5]}"
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"; then
+              echo "::error::The tag must point to a commit on the default branch."
+              exit 1
+            fi
+            PLATFORM="${TAG_RELEASE_PLATFORM:-both}"
+            UPLOAD=true
+            PLAY_FORMAT=aab
+          elif [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::Run manual mobile releases from the default branch."
             exit 1
           fi
+          if [[ ! "$APP_VERSION" =~ ^$version_pattern$ || ! "$BUILD_NUMBER" =~ ^$build_pattern$ ]]; then
+            echo "::error::Use an X.Y.Z app version and a positive build number of up to nine digits."
+            exit 1
+          fi
+          case "$PLATFORM" in
+            both|ios|android) ;;
+            *) echo "::error::MOBILE_RELEASE_PLATFORM must be both, ios, or android."; exit 1 ;;
+          esac
+          case "$PLAY_FORMAT" in
+            aab|apk) ;;
+            *) echo "::error::Expected aab or apk."; exit 1 ;;
+          esac
+          {
+            printf 'platform=%s\n' "$PLATFORM"
+            printf 'app_version=%s\n' "$APP_VERSION"
+            printf 'build_number=%s\n' "$BUILD_NUMBER"
+            printf 'upload=%s\n' "$UPLOAD"
+            printf 'play_format=%s\n' "$PLAY_FORMAT"
+          } >> "$GITHUB_OUTPUT"
 
   test:
-    needs: verify-branch
+    needs: release-config
     uses: ./.github/workflows/mobile-ci.yml
+    with:
+      tests_only: true
 
   android:
     name: Signed Android build and Google Play internal upload
-    if: inputs.platform != 'ios'
-    needs: test
+    if: needs.release-config.outputs.platform != 'ios'
+    needs: [release-config, test]
     environment: google-play
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      APP_VERSION: ${{ needs.release-config.outputs.app-version }}
+      BUILD_NUMBER: ${{ needs.release-config.outputs.build-number }}
       ANDROID_APPLICATION_ID: ${{ vars.ANDROID_APPLICATION_ID }}
     steps:
       - uses: actions/checkout@v5
@@ -93,22 +152,22 @@ jobs:
         run: bash tools/ci/build_android.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: android-signed-${{ inputs.build_number }}
+          name: android-signed-${{ needs.release-config.outputs.build-number }}
           path: |
             ${{ runner.temp }}/mobile/LastHegemon.apk
             ${{ runner.temp }}/mobile/LastHegemon.aab
           if-no-files-found: error
       - uses: ruby/setup-ruby@v1
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         with:
           ruby-version: '3.4'
       - name: Install Fastlane
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         run: gem install fastlane --no-document --version "$FASTLANE_VERSION"
       - name: Upload to Google Play internal testing
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         env:
-          PLAY_FORMAT: ${{ inputs.play_format }}
+          PLAY_FORMAT: ${{ needs.release-config.outputs.play-format }}
           GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
@@ -125,12 +184,14 @@ jobs:
 
   ios:
     name: Signed iOS build and TestFlight upload
-    if: inputs.platform != 'android'
-    needs: test
+    if: needs.release-config.outputs.platform != 'android'
+    needs: [release-config, test]
     environment: testflight
     runs-on: macos-26
     timeout-minutes: 45
     env:
+      APP_VERSION: ${{ needs.release-config.outputs.app-version }}
+      BUILD_NUMBER: ${{ needs.release-config.outputs.build-number }}
       IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
       APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
     steps:
@@ -148,18 +209,18 @@ jobs:
         run: bash tools/ci/build_ios.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: ios-signed-${{ inputs.build_number }}
+          name: ios-signed-${{ needs.release-config.outputs.build-number }}
           path: ${{ runner.temp }}/mobile/LastHegemon.ipa
           if-no-files-found: error
       - uses: ruby/setup-ruby@v1
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         with:
           ruby-version: '3.4'
       - name: Install Fastlane
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         run: gem install fastlane --no-document --version "$FASTLANE_VERSION"
       - name: Upload to TestFlight
-        if: inputs.upload
+        if: needs.release-config.outputs.upload == 'true'
         env:
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
