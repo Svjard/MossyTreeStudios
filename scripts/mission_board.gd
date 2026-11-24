@@ -27,6 +27,7 @@ var _hand_views: Array[Control] = []
 var _hand_clip: Control
 var _hand_selection: Array[int] = []
 var _lineup: Label
+var _lineup_cards: HFlowContainer
 var _turn_controls: VBoxContainer
 var _tutorial_action: Button
 var _tour_targets: Dictionary = {}
@@ -390,6 +391,7 @@ func _layout() -> void:
     _hand_views.clear()
     _hand_clip = null
     _lineup = null
+    _lineup_cards = null
     _turn_controls = null
 
     var portrait := size.y > size.x
@@ -555,8 +557,8 @@ func _show_quick_reference() -> void:
     var faction_rows: Array = []
     for index in SETUP.SUITS.size():
         var suit: String = SETUP.SUITS[index]
-        system_rows.append(["%s %s" % [suit, SETUP.system_name(suit)], systems[index]])
-        faction_rows.append(["%s %s" % [suit, SETUP.faction_name(suit)], traits[index]])
+        system_rows.append([SETUP.system_name(suit), systems[index], index])
+        faction_rows.append([SETUP.faction_name(suit), traits[index], index])
     _reference_table(body, "SYSTEMS", ["Suit / system", "Effect when deployed"], system_rows)
     _reference_table(body, "ENEMY FACTIONS", ["Suit / faction", "Defense"], faction_rows)
     _reference_bullets(body, "", [
@@ -574,10 +576,12 @@ func _show_quick_reference() -> void:
     _reference_bullets(body, "CARD VALUES & DRONE TAGS", [
         "Number cards use face value. Aces are worth 1. Captured J, Q, and K cards are worth 10, 15, and 20.",
         "Deployed Aces stay in the Battle Line as Tags. Tags matching the enemy suit are jammed.",
-        "%s Repair Tag returns 1 card from Scrap to Supply after a Counterstrike." % SETUP.SUITS[0],
-        "%s Scan Tag draws 1 card before a Counterstrike if you have room." % SETUP.SUITS[1],
-        "%s Overcharge Tag adds 1 damage to later attacks." % SETUP.SUITS[2],
-        "%s Shields Tag reduces Counterstrike damage by 2." % SETUP.SUITS[3],
+    ])
+    _reference_table(body, "DRONE TAG EFFECTS", ["Suit / tag", "Effect"], [
+        ["Repair", "Return 1 card from Scrap to Supply after a Counterstrike.", 0],
+        ["Scan", "Draw 1 card before a Counterstrike if you have room.", 1],
+        ["Overcharge", "Add 1 damage to later attacks.", 2],
+        ["Shields", "Reduce Counterstrike damage by 2.", 3],
     ])
 
     _reference_table(body, "SPECIALISTS", ["Role / ability", "Effect"], [
@@ -606,12 +610,44 @@ func _reference_table(parent: VBoxContainer, heading: String, headers: Array, ro
             table.add_child(HSeparator.new())
         var cells: Array = headers if row_index == 0 else rows[row_index - 1]
         var row := _row(table, 10)
-        var name_cell := _label(row, cells[0], 14, GOLD)
-        name_cell.custom_minimum_size.x = 88.0
+        var name_column := _row(row, 4)
+        name_column.custom_minimum_size.x = 96.0
+        if cells.size() > 2:
+            _add_suit_icon(name_column, int(cells[2]))
+        var name_cell := _label(name_column, cells[0], 14, GOLD)
+        name_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         name_cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         var detail_cell := _label(row, cells[1], 14, GOLD if row_index == 0 else INK)
         detail_cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
         detail_cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func _add_suit_icon(parent: Control, suit_index: int) -> void:
+    var icon := Control.new()
+    icon.custom_minimum_size = Vector2(14, 16)
+    icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    icon.draw.connect(_draw_suit_icon.bind(icon, suit_index))
+    parent.add_child(icon)
+
+func _draw_suit_icon(icon: Control, suit_index: int) -> void:
+    # Suit order matches SETUP.SUITS: hearts, diamonds, clubs, spades.
+    match suit_index:
+        0:
+            icon.draw_circle(Vector2(4, 5), 3.3, GOLD, true, -1.0, true)
+            icon.draw_circle(Vector2(10, 5), 3.3, GOLD, true, -1.0, true)
+            icon.draw_colored_polygon(PackedVector2Array([Vector2(1, 6), Vector2(13, 6), Vector2(7, 14)]), GOLD)
+        1:
+            icon.draw_colored_polygon(PackedVector2Array([Vector2(7, 1), Vector2(13, 8), Vector2(7, 15), Vector2(1, 8)]), GOLD)
+        2:
+            icon.draw_circle(Vector2(7, 4), 3.3, GOLD, true, -1.0, true)
+            icon.draw_circle(Vector2(4, 9), 3.3, GOLD, true, -1.0, true)
+            icon.draw_circle(Vector2(10, 9), 3.3, GOLD, true, -1.0, true)
+        3:
+            icon.draw_colored_polygon(PackedVector2Array([Vector2(7, 1), Vector2(13, 9), Vector2(1, 9)]), GOLD)
+            icon.draw_circle(Vector2(4, 9), 3.3, GOLD, true, -1.0, true)
+            icon.draw_circle(Vector2(10, 9), 3.3, GOLD, true, -1.0, true)
+    if suit_index in [2, 3]:
+        icon.draw_colored_polygon(PackedVector2Array([Vector2(7, 9), Vector2(10, 15), Vector2(4, 15)]), GOLD)
 
 func _reference_bullets(parent: VBoxContainer, heading: String, items: Array[String]) -> void:
     var section := _stack(parent, 5)
@@ -831,6 +867,10 @@ func _browse_hand(step: int) -> void:
 func _build_lineup(parent: Control) -> void:
     if not _can_select_hand():
         return
+    _lineup_cards = HFlowContainer.new()
+    _lineup_cards.alignment = FlowContainer.ALIGNMENT_CENTER
+    _lineup_cards.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    parent.add_child(_lineup_cards)
     _lineup = _label(parent, "", 16, GOLD)
     _lineup.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     _lineup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -844,19 +884,29 @@ func _refresh_selection(animate := false) -> void:
             _hand_views[index].modulate = Color.WHITE if available else Color(0.48, 0.48, 0.48)
             _hand_views[index].tooltip_text = "Tap to select %s" % TUTORIAL.expected(_board) if available else "This lesson uses %s. Keep browsing." % TUTORIAL.expected(_board)
     if _lineup != null:
-        var ranks := PackedStringArray()
+        for child in _lineup_cards.get_children():
+            _lineup_cards.remove_child(child)
+            child.queue_free()
+        var counterstrike: bool = _board["turn"]["phase"] == "counterstrike"
         var total := 0
-        for index in _hand_selection:
-            var card: Dictionary = _hand[index]
-            ranks.append("%s%s" % [card["rank"], card["suit"]])
+        for position in _hand_selection.size():
+            var card: Dictionary = _hand[_hand_selection[position]]
+            var entry := _row(_lineup_cards, 2)
+            entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+            if position > 0:
+                _label(entry, "+ " if counterstrike else "x ", 16, GOLD)
+            _label(entry, str(card["rank"]), 16, GOLD)
+            var suit_index := SETUP.SUITS.find(card["suit"])
+            if suit_index >= 0:
+                _add_suit_icon(entry, suit_index)
             total += TURN.value(card)
-        var turn: Dictionary = _board["turn"]
-        var counterstrike: bool = turn["phase"] == "counterstrike"
-        var separator := " + " if counterstrike else " × "
-        _lineup.text = "Tap cards to select" if ranks.is_empty() else separator.join(ranks)
+        _lineup_cards.visible = not _hand_selection.is_empty()
+        _lineup.text = "Tap cards to select" if _hand_selection.is_empty() else ""
         if counterstrike:
-            var remaining := int(turn["remaining"])
-            _lineup.text += "\n%d / %d · %d Required" % [total, remaining, remaining]
+            var remaining := int(_board["turn"]["remaining"])
+            var progress := "%d / %d (%d required)" % [total, remaining, remaining]
+            _lineup.text = progress if _lineup.text.is_empty() else _lineup.text + "\n" + progress
+        _lineup.visible = not _lineup.text.is_empty()
 
 func _can_select_hand() -> bool:
     var turn: Dictionary = _board.get("turn", {})

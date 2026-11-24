@@ -33,7 +33,7 @@ var _role_group := ButtonGroup.new()
 var _badge_views: Array[Control] = []
 var _role_nameplates: Array[Label] = []
 var _role_cards: Array[Button] = []
-var _role_pages: Label
+var _role_pages: Control
 var _role_pointer := NO_ROLE_POINTER
 var _role_press_position := Vector2.ZERO
 var _role_dragged := false
@@ -87,8 +87,11 @@ func _ready() -> void:
     specialists.add_child(_grid)
     for index in ROLES.size():
         _add_role(index)
-    _role_pages = _label("", 13, CYAN)
-    _role_pages.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    _role_pages = Control.new()
+    _role_pages.custom_minimum_size.y = 14.0
+    _role_pages.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    _role_pages.draw.connect(_draw_role_pages)
+    _role_pages.resized.connect(_role_pages.queue_redraw)
     specialists.add_child(_role_pages)
 
     _configuration = GridContainer.new()
@@ -194,14 +197,20 @@ func _browse_role(step: int) -> void:
 
 func _update_role_picker() -> void:
     _role_pages.visible = _compact_roles
-    var pages := PackedStringArray()
     for index in _role_cards.size():
         var card := _role_cards[index]
         card.visible = not _compact_roles or index == _browsed_role
         # The scene handles taps on compact cards so releasing a swipe cannot select one.
         card.mouse_filter = Control.MOUSE_FILTER_IGNORE if _compact_roles else Control.MOUSE_FILTER_STOP
-        pages.append("●" if index == _browsed_role else "○")
-    _role_pages.text = "  ".join(pages)
+    _role_pages.queue_redraw()
+
+func _draw_role_pages() -> void:
+    var spacing := 16.0
+    var start_x := (_role_pages.size.x - (ROLES.size() - 1) * spacing) * 0.5
+    for index in ROLES.size():
+        var center := Vector2(start_x + index * spacing, _role_pages.size.y * 0.5)
+        var active := index == _browsed_role
+        _role_pages.draw_circle(center, 4.0, CYAN if active else Color("#58788c"), active, 1.5, true)
 
 func _input(event: InputEvent) -> void:
     if not _compact_roles or not _form.is_visible_in_tree():
