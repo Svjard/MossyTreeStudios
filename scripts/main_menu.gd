@@ -34,6 +34,7 @@ var _clock := 0.0
 var _using_official_font := false
 
 func _ready() -> void:
+    GameState.set_menu_music_enabled(true)
     _build_background()
     _build_title()
     _build_ship()
@@ -124,11 +125,11 @@ func _build_navigation() -> void:
     new_game.pressed.connect(_open_new_game)
     var load_game := _create_button("LOAD GAME", false)
     load_game.pressed.connect(_open_load_game)
+    var learn := _create_button("LEARN TO PLAY", false)
+    learn.pressed.connect(_open_tutorial)
     var settings := _create_button("SETTINGS", false)
     settings.pressed.connect(_open_settings)
-    var intro := _create_button("INTRO", false)
-    intro.pressed.connect(_replay_intro)
-    buttons = [new_game, load_game, settings, intro]
+    buttons = [new_game, load_game, learn, settings]
 
 func _build_overlay() -> void:
     overlay_shade = ColorRect.new()
@@ -362,3 +363,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
     else:
         return
     get_viewport().set_input_as_handled()
+
+func _open_tutorial() -> void:
+    GameState.active_board = preload("res://scripts/tutorial.gd").build()
+    get_tree().change_scene_to_file("res://scenes/MissionBoard.tscn")

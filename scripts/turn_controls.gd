@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 signal acted
+signal help_requested
 
 const TURN = preload("res://scripts/mission_turn.gd")
 const MENU_BUTTON = preload("res://scripts/menu_button.gd")
@@ -27,7 +28,7 @@ func _ready() -> void:
     var seat := int(turn["seat"])
     var phase: String = turn["phase"]
     var hand: Array = board["crew"][0]["hand"]
-    _text("Current Player: %s" % board["crew"][seat]["callsign"])
+    _build_player_header()
     if not str(turn["message"]).is_empty():
         _text(turn["message"])
     match phase:
@@ -61,8 +62,7 @@ func _ready() -> void:
             _set_pile_limit(count, count)
         "counterstrike":
             _text("Step 4 of 4 · Counterstrike")
-            _guide = _text("")
-            _scrap_action = _button("Scrap selected card", _pay)
+            _scrap_action = _button("Scrap Card(s)", _pay)
             refresh_hand_actions()
             _build_reactions(hand)
             if TURN.total_value(hand) < int(turn["remaining"]):
@@ -73,6 +73,26 @@ func _ready() -> void:
             _text("Choose who takes the next turn. You can choose yourself.")
             for index in board["crew"].size():
                 _button(board["crew"][index]["callsign"], _command.bind(index))
+
+
+func _build_player_header() -> void:
+    var header := HBoxContainer.new()
+    header.add_theme_constant_override("separation", 8)
+    header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    add_child(header)
+    var current := Label.new()
+    current.text = "Current Player: %s" % board["crew"][int(board["turn"]["seat"])]["callsign"]
+    current.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    current.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    current.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    header.add_child(current)
+    var help := MENU_BUTTON.create("?", false)
+    help.custom_minimum_size = Vector2(42, 38)
+    help.add_theme_font_size_override("font_size", 22)
+    help.tooltip_text = "Open the game rules cheat sheet"
+    help.accessibility_name = "Open game rules cheat sheet"
+    help.pressed.connect(func(): help_requested.emit())
+    header.add_child(help)
 
 func _build_deploy_actions(hand: Array) -> void:
     var actions := HBoxContainer.new()
@@ -107,7 +127,7 @@ func _build_deploy_actions(hand: Array) -> void:
         _alpha_action = _button("Deploy with Alpha Strike +5", _deploy.bind(true))
 
 func refresh_hand_actions(reason := "") -> void:
-    if not is_instance_valid(_guide):
+    if not is_instance_valid(_guide) and not is_instance_valid(_scrap_action):
         return
     clear_warning()
     var hand := TURN.current_hand(board)
@@ -127,11 +147,7 @@ func refresh_hand_actions(reason := "") -> void:
             _guide.text = _deployment_preview(cards)
     elif is_instance_valid(_scrap_action):
         var remaining := int(board["turn"]["remaining"])
-        _scrap_action.disabled = cards.is_empty()
-        _guide.text = "%d incoming damage remains. Tap a card in your hand to pay its value." % remaining
-        if not cards.is_empty():
-            var payment := TURN.value(cards[0])
-            _guide.text = "Scrapping this card pays %d. Damage left after payment: %d." % [payment, maxi(0, remaining - payment)]
+        _scrap_action.disabled = cards.is_empty() or TURN.total_value(cards) < remaining
 
 func _deployment_preview(cards: Array) -> String:
     if not TURN.legal_attack(cards):
@@ -226,6 +242,7 @@ func _clear() -> void:
     for child in get_children():
         remove_child(child)
         child.queue_free()
+    _build_player_header()
 
 func _items(cards: Array, multiple := true) -> void:
     _selected = null
@@ -283,10 +300,8 @@ func _indices() -> Array:
     return indices
 
 func _pay() -> void:
-    if hand_selection.is_empty():
-        _finish(false)
-    else:
-        _finish(TURN.pay(board, hand_selection[0]))
+    if not _scrap_action.disabled:
+        _finish(TURN.pay_cards(board, hand_selection))
 
 func _pulse(index: int, reserve: bool) -> void:
     _finish(TURN.pulse(board, 0, index, reserve))
@@ -324,11 +339,12 @@ func _show_warning(message: String) -> void:
     if _warning == null:
         _warning = _text(message)
     _warning.text = message
-    _warning.show()
+    _warning.hide()
 
 func _text(value: String) -> Label:
     var label := Label.new()
     label.text = value
+    label.visible = value.begins_with("Current Player:")
     label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     add_child(label)
     return label

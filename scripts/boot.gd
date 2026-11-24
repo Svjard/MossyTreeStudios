@@ -14,6 +14,7 @@ var _elapsed: float = 0.0
 var _finished: bool = false
 
 func _ready() -> void:
+    GameState.set_menu_music_enabled(false)
     var black := ColorRect.new()
     black.color = Color.BLACK
     black.mouse_filter = Control.MOUSE_FILTER_IGNORE

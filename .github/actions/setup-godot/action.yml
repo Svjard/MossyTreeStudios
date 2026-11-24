@@ -1,8 +1,8 @@
 name: Set up Godot
-description: Install the project's Godot editor and optional mobile export templates.
+description: Install the project's Godot editor and optional export templates.
 inputs:
   templates:
-    description: Mobile templates to install (android or ios).
+    description: Platform templates to install (android, ios, or web).
     default: ""
 runs:
   using: composite
@@ -10,5 +10,5 @@ runs:
     - name: Install Godot
       shell: bash
       env:
-        MOBILE_TEMPLATES: ${{ inputs.templates }}
+        GODOT_TEMPLATES: ${{ inputs.templates }}
       run: bash tools/ci/install_godot.sh

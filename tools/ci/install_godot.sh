@@ -31,14 +31,15 @@ esac
 "$install_dir/bin/godot" --version
 echo "$install_dir/bin" >> "$GITHUB_PATH"
 
-if [[ -n "$MOBILE_TEMPLATES" ]]; then
+if [[ -n "${GODOT_TEMPLATES:-}" ]]; then
   template_dir="$data_dir/export_templates/$version.stable"
   mkdir -p "$template_dir"
   archive="$install_dir/templates.tpz"
   download "Godot_v${release}_export_templates.tpz" "$archive"
-  case "$MOBILE_TEMPLATES" in
+  case "$GODOT_TEMPLATES" in
     android) unzip -jq "$archive" 'templates/android_*' 'templates/icudt_godot.dat' 'templates/version.txt' -d "$template_dir" ;;
     ios) unzip -jq "$archive" 'templates/ios.zip' 'templates/icudt_godot.dat' 'templates/version.txt' -d "$template_dir" ;;
-    *) echo "Unknown template platform: $MOBILE_TEMPLATES" >&2; exit 1 ;;
+    web) unzip -jq "$archive" 'templates/web_nothreads_*.zip' 'templates/icudt_godot.dat' 'templates/version.txt' -d "$template_dir" ;;
+    *) echo "Unknown template platform: $GODOT_TEMPLATES" >&2; exit 1 ;;
   esac
 fi

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SUITS := ["♥", "♦", "♣", "♠"]
+const FACTION_NAMES := ["The Brood", "The Syndicate", "The Iron Dominion", "The Void Corsairs"]
 const SYSTEMS := ["Repair", "Scan", "Overcharge", "Shields"]
 const ROLES := ["Pilot", "Gunner", "Engineer", "Navigator"]
 const HAND_LIMITS := [8, 7, 6, 5]
@@ -58,6 +59,10 @@ static func build(callsign: String, specialist: String, player_count: int) -> Di
 static func system_name(suit: String) -> String:
     var index := SUITS.find(suit)
     return SYSTEMS[index] if index >= 0 else ""
+
+static func faction_name(suit: String) -> String:
+    var index := SUITS.find(suit)
+    return FACTION_NAMES[index] if index >= 0 else ""
 
 static func ship_name(rank: String) -> String:
     match rank:

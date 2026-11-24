@@ -16,11 +16,27 @@ var music_volume := 70
 var allow_chat := true
 var difficulty := "Veteran"
 var active_board: Dictionary = {}
+var _menu_music: AudioStreamPlayer
 
 func _ready() -> void:
     load_preferences()
     _ensure_audio_buses()
     apply_audio_settings()
+
+func set_menu_music_enabled(enabled: bool) -> void:
+    if _menu_music == null:
+        _menu_music = AudioStreamPlayer.new()
+        _menu_music.name = "MenuMusic"
+        var track := load("res://assets/audio/menu_music.mp3") as AudioStreamMP3
+        track.loop = true
+        _menu_music.stream = track
+        _menu_music.bus = "Music"
+        add_child(_menu_music)
+    if enabled:
+        if not _menu_music.playing:
+            _menu_music.play()
+    else:
+        _menu_music.stop()
 
 func load_preferences() -> void:
     if not FileAccess.file_exists(SETTINGS_FILE):
@@ -92,6 +108,7 @@ func store_mission(
     if crew_size < 1 or crew_size > 4 or ai_players < 0 or ai_players >= crew_size:
         return false
     var board := SETUP.build(callsign, specialist_role if specialist_role in SETUP.ROLES else "Pilot", crew_size)
+    board["difficulty"] = mission_difficulty
     var data := {
         "callsign": callsign,
         "difficulty": mission_difficulty,
@@ -118,13 +135,17 @@ func load_mission_board() -> bool:
             role if role in SETUP.ROLES else "Pilot",
             clampi(int(mission.get("crew_size", 1)), 1, 4),
         )
+        mission["board"]["difficulty"] = mission.get("difficulty", "Veteran")
         mission["version"] = 2
         if not _write_mission(mission):
             return false
     active_board = mission["board"]
+    active_board["difficulty"] = mission.get("difficulty", active_board.get("difficulty", "Veteran"))
     return true
 
 func save_active_board() -> bool:
+    if active_board.has("tutorial"):
+        return true  # Training never replaces a saved mission.
     var mission := get_mission()
     if mission.is_empty() or active_board.has("viewer_seat"):
         return false

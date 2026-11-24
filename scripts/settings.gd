@@ -24,6 +24,7 @@ var _clock := 0.0
 var _using_official_font := false
 
 func _ready() -> void:
+    GameState.set_menu_music_enabled(true)
     _build_background()
     _build_title()
     _build_ship()

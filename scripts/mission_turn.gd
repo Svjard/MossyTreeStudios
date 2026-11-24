@@ -1,6 +1,11 @@
 extends RefCounted
 
-const ATTACK := {"J": 10, "Q": 15, "K": 20}
+const CAPTURED_CARD_VALUES := {"J": 10, "Q": 15, "K": 20}
+const ENEMY_STATS := {
+    "Cadet": {"J": Vector2i(7, 16), "Q": Vector2i(11, 24), "K": Vector2i(15, 32)},
+    "Veteran": {"J": Vector2i(10, 20), "Q": Vector2i(15, 30), "K": Vector2i(20, 40)},
+    "Admiral": {"J": Vector2i(12, 22), "Q": Vector2i(17, 33), "K": Vector2i(23, 44)},
+}
 
 static func initialize(board: Dictionary) -> void:
     if board.has("turn"):
@@ -20,13 +25,17 @@ static func initialize(board: Dictionary) -> void:
 
 static func value(card: Dictionary) -> int:
     var rank := str(card["rank"])
-    return 1 if rank == "A" else int(ATTACK.get(rank, rank.to_int()))
+    return 1 if rank == "A" else int(CAPTURED_CARD_VALUES.get(rank, rank.to_int()))
+
+static func enemy_stats(rank: String, difficulty: String) -> Vector2i:
+    var profile: Dictionary = ENEMY_STATS.get(difficulty, ENEMY_STATS["Veteran"])
+    return profile.get(rank, Vector2i.ZERO)
 
 static func attack(board: Dictionary) -> int:
-    return int(ATTACK.get(board["current_ship"].get("rank", ""), 0))
+    return enemy_stats(board["current_ship"].get("rank", ""), board.get("difficulty", "Veteran")).x
 
 static func hull(board: Dictionary) -> int:
-    return attack(board) * 2
+    return enemy_stats(board["current_ship"].get("rank", ""), board.get("difficulty", "Veteran")).y
 
 static func can_hold(board: Dictionary) -> bool:
     var turn: Dictionary = board["turn"]
@@ -166,14 +175,17 @@ static func evade(board: Dictionary, seat: int) -> bool:
     return true
 
 static func pay(board: Dictionary, index: int) -> bool:
+    return pay_cards(board, [index])
+
+static func pay_cards(board: Dictionary, indices: Array) -> bool:
     var turn: Dictionary = board["turn"]
     var hand := current_hand(board)
-    if turn["phase"] != "counterstrike" or not _valid_indices(hand, [index]):
+    if turn["phase"] != "counterstrike" or indices.is_empty() or not _valid_indices(hand, indices):
         return false
-    var card: Dictionary = hand.pop_at(index)
-    board["scrap"].append(card)
+    var cards := _take(hand, indices)
+    board["scrap"].append_array(cards)
     turn["paid"] = true
-    turn["remaining"] = maxi(0, int(turn["remaining"]) - value(card))
+    turn["remaining"] = maxi(0, int(turn["remaining"]) - total_value(cards))
     if turn["remaining"] == 0:
         _after_counterstrike(board)
     return true

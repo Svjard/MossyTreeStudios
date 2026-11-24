@@ -45,6 +45,7 @@ var _font_sizes: Dictionary[Control, int] = {}
 var _back_button: Button
 
 func _ready() -> void:
+    GameState.set_menu_music_enabled(true)
     add_child(STARFIELD.instantiate())
     var shade := ColorRect.new()
     shade.color = Color(0.008, 0.021, 0.041, 0.58)

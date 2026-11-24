@@ -7,6 +7,7 @@ const POLL_SECONDS = 4.0
 
 var _config: Dictionary
 var _mission_id := ""
+var _mission_difficulty := "Veteran"
 var _poll: Timer
 var _title: Label
 var _details: Label
@@ -18,6 +19,7 @@ var _back: Button
 var _busy := false
 
 func _ready() -> void:
+    GameState.set_menu_music_enabled(true)
     _config = LobbyClient.mission_to_host
     LobbyClient.mission_to_host = {}
     add_child(STARFIELD.instantiate())
@@ -108,6 +110,7 @@ func _check_lobby() -> void:
         return
 
     _mission_id = str(result.get("id", ""))
+    _mission_difficulty = str(result["difficulty"])
     var ready := status == "ready"
     _title.text = "Crew ready" if ready else "Waiting for players"
     _back.text = "Cancel Mission" if not ready and result.get("is_host", false) else "Leave Mission"
@@ -148,6 +151,7 @@ func _prepare_board(role := "") -> void:
     match str(result.get("status", "")):
         "board_ready":
             GameState.active_board = result["board"]
+            GameState.active_board["difficulty"] = _mission_difficulty
             get_tree().change_scene_to_file("res://scenes/MissionBoard.tscn")
         "choosing_roles":
             _title.text = "Specialist Roles"
