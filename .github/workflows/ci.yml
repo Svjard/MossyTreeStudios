@@ -1,0 +1,139 @@
+name: Game CI
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tests_only:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-ci-${{ github.ref }}-${{ inputs.tests_only && github.run_id || 'build' }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Godot tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+      - name: Verify project assets
+        run: python3 tools/verify_project.py
+      - name: Import Godot resources
+        run: godot --headless --editor --import --path .
+      - name: Run gameplay regression tests
+        run: timeout 90s godot --headless --path . --script tests/mission_rules_test.gd
+
+  android:
+    name: Android debug APK
+    if: ${{ !inputs.tests_only }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      ANDROID_APPLICATION_ID: ${{ vars.ANDROID_APPLICATION_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: android
+      - name: Export APK
+        run: bash tools/ci/build_android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: ${{ runner.temp }}/mobile/LastHegemon.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS unsigned archive
+    if: ${{ !inputs.tests_only }}
+    needs: test
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+      IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: ios
+      - name: Export and compile iOS
+        run: bash tools/ci/build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-archive
+          path: ${{ runner.temp }}/mobile/LastHegemon-unsigned.xcarchive.zip
+          if-no-files-found: error
+
+  web:
+    name: Build studio site and Godot Web export
+    if: ${{ !inputs.tests_only && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main') }}
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: web
+      - name: Export Godot game
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot-web"
+          godot --headless --editor --import --path .
+          godot --headless --path . --export-release Web "$RUNNER_TEMP/godot-web/index.html"
+      - name: Assemble Cloudflare Worker bundle
+        run: python3 tools/ci/package_web.py "$RUNNER_TEMP/godot-web" "$RUNNER_TEMP/studio-worker"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-worker
+          path: ${{ runner.temp }}/studio-worker
+          if-no-files-found: error
+
+  deploy_web:
+    name: Deploy studio site to Cloudflare Workers
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_WORKER_NAME != '' }}
+    needs: web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-worker
+          path: studio-worker
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Upload production deployment
+        working-directory: studio-worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID repository variable}"
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN repository secret}"
+          npx --yes wrangler@4.165.0 deploy --config wrangler.json --name "$CLOUDFLARE_WORKER_NAME"

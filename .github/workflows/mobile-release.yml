@@ -118,7 +118,7 @@ jobs:
 
   test:
     needs: release-config
-    uses: ./.github/workflows/mobile-ci.yml
+    uses: ./.github/workflows/ci.yml
     with:
       tests_only: true
 

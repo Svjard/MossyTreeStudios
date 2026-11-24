@@ -1,8 +1,10 @@
 ## GitHub Actions mobile builds and releases
 
-**Mobile CI** runs on pushes and pull requests. It checks assets, imports the
-Godot project, runs headless gameplay tests, and publishes a debug APK and an
-unsigned iOS archive as workflow artifacts. These checks use Godot 4.7.2,
+**Game CI** runs on pushes and pull requests. It checks assets, imports the
+Godot project, and runs headless gameplay tests once before the platform jobs.
+The workflow publishes a debug APK and an unsigned iOS archive as artifacts.
+Pull requests and pushes to `main` also build the studio site and web game.
+These checks use Godot 4.7.2,
 OpenJDK 17, Android target API 36, and Xcode on a macOS 26 runner.
 [Godot mobile export](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_projects.html)
 · [Google Play target API](https://support.google.com/googleplay/android-developer/answer/11926878)
@@ -99,7 +101,7 @@ that store already accepted the previous upload.
 
 ## Browser build and Cloudflare Workers
 
-The [web workflow](.github/workflows/web.yml) exports Last Hegemon with Godot
+The [Game CI workflow](.github/workflows/ci.yml) exports Last Hegemon with Godot
 4.7.2 and packages it with the Mossy Tree Studio site in `website/`. Every
 pull request and push to `main` produces a `studio-worker` artifact. The
 homepage links to the game at `/play/`. GitHub Actions deploys both together
@@ -116,7 +118,7 @@ these repository settings.
 
 A successful build from a push to `main` or a manual run from `main`
 deploys the combined bundle once the settings are present. For a manual run,
-open **Actions → Web CI and Cloudflare Workers → Run workflow**.
+open **Actions → Game CI → Run workflow**.
 The Worker keeps its existing domain configuration. After the first deploy,
 open `https://mossytreestudio.dev/` and use **Play in browser** to check `/play/`.
 See [Cloudflare's Worker deployment permissions](https://developers.cloudflare.com/workers/authorization/workers/).
