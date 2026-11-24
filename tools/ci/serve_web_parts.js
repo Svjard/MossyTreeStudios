@@ -1,14 +1,17 @@
 async function streamParts(assets, origin, parts, writable) {
   try {
     for (const part of parts) {
-      const response = await assets.fetch(new Request(new URL(part, origin)));
+      const response = await assets.fetch(new Request(new URL(part, origin), {
+        headers: { "Accept-Encoding": "identity" },
+      }));
       if (!response.ok || !response.body) {
         throw new Error(`Could not load game asset ${part} (${response.status})`);
       }
       await response.body.pipeTo(writable, { preventClose: true });
     }
-    await writable.getWriter().close();
+    await writable.close();
   } catch (error) {
+    console.error("Could not stream game asset", error);
     await writable.abort(error).catch(() => {});
   }
 }
@@ -28,7 +31,8 @@ export default {
     if (request.method === "HEAD") {
       return new Response(null, { headers });
     }
-    const { readable, writable } = new TransformStream();
+    // The runtime advertises and enforces the original export size.
+    const { readable, writable } = new FixedLengthStream(asset.byteLength);
     void streamParts(env.ASSETS, url.origin, asset.parts, writable);
     return new Response(readable, { headers });
   },

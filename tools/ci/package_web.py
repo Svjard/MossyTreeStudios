@@ -29,7 +29,8 @@ def package_web(export: Path, destination: Path) -> None:
     split_assets = {}
     for name, content_type in GAME_ASSETS.items():
         asset = game / name
-        if asset.stat().st_size <= WORKER_ASSET_LIMIT:
+        byte_length = asset.stat().st_size
+        if byte_length <= WORKER_ASSET_LIMIT:
             continue
 
         # Keep Godot's original URL while storing the upload as smaller static assets.
@@ -40,7 +41,11 @@ def package_web(export: Path, destination: Path) -> None:
                 part.write_bytes(chunk)
                 parts.append(f"/play/{part.name}")
         asset.unlink()
-        split_assets[f"/play/{name}"] = {"contentType": content_type, "parts": parts}
+        split_assets[f"/play/{name}"] = {
+            "contentType": content_type,
+            "byteLength": byte_length,
+            "parts": parts,
+        }
 
     for path in assets.rglob("*"):
         if path.is_file() and path.stat().st_size > WORKER_ASSET_LIMIT:
