@@ -97,28 +97,32 @@ to the intended tester groups in App Store Connect. To retry after a partial
 upload, select only the platform that failed and use a fresh build number if
 that store already accepted the previous upload.
 
-## Browser build and Cloudflare Pages
+## Browser build and Cloudflare Workers
 
 The [web workflow](.github/workflows/web.yml) exports Last Hegemon with Godot
 4.7.2 and packages it with the Mossy Tree Studio site in `website/`. Every
-pull request and push to `main` produces a `studio-pages` artifact. The
-homepage links to the game at `/play/`.
+pull request and push to `main` produces a `studio-worker` artifact. The
+homepage links to the game at `/play/`. GitHub Actions deploys both together
+to the existing Worker that serves `mossytreestudio.dev`.
 
-Add these GitHub Actions settings to enable deployment from `main`:
+In GitHub, go to **Settings → Secrets and variables → Actions** and add
+these repository settings.
 
 | Name | Setting | Value |
 | --- | --- | --- |
-| `CLOUDFLARE_PAGES_PROJECT` | Variable | Pages project name for the studio site |
-| `CLOUDFLARE_ACCOUNT_ID` | Variable | Cloudflare account ID for that project |
-| `CLOUDFLARE_API_TOKEN` | Secret | Account-scoped token with Cloudflare Pages Edit permission |
+| `CLOUDFLARE_WORKER_NAME` | Variable | `misty-resonance-4c9c` |
+| `CLOUDFLARE_ACCOUNT_ID` | Variable | Account ID for the account that owns the Worker |
+| `CLOUDFLARE_API_TOKEN` | Secret | Token scoped to that account with Workers Scripts Edit permission or equivalent Worker editor access |
 
-Use the Pages project that serves the studio domain and set its production branch
-to `main`. If the domain is still on a different hosting project, verify the
-first Pages deployment at its `pages.dev` URL before connecting the domain.
-A push to `main` or a manual run from `main` uploads the combined bundle
-once the settings are present. See [Cloudflare's CI setup](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/).
+A successful build from a push to `main` or a manual run from `main`
+deploys the combined bundle once the settings are present. For a manual run,
+open **Actions → Web CI and Cloudflare Workers → Run workflow**.
+The Worker keeps its existing domain configuration. After the first deploy,
+open `https://mossytreestudio.dev/` and use **Play in browser** to check `/play/`.
+See [Cloudflare's Worker deployment permissions](https://developers.cloudflare.com/workers/authorization/workers/).
 
-Run `npx wrangler@4.165.0 pages dev <extracted-studio-pages-directory>` to preview
-the artifact locally. The bundle includes a Pages Function when a Godot file
-exceeds the 25 MiB asset limit. The function streams that file from smaller
+From the extracted `studio-worker` directory, run
+`npx wrangler@4.165.0 dev --config wrangler.json --name last-hegemon-preview`
+to preview the artifact locally. When a Godot file exceeds the 25 MiB asset
+limit, the bundle includes a Worker script that streams the file from smaller
 static assets so the game can load it at its original URL.

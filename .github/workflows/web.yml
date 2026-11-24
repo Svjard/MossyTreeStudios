@@ -1,4 +1,4 @@
-name: Web CI and Cloudflare Pages
+name: Web CI and Cloudflare Workers
 
 on:
   pull_request:
@@ -30,34 +30,35 @@ jobs:
           mkdir -p "$RUNNER_TEMP/godot-web"
           godot --headless --editor --import --path .
           godot --headless --path . --export-release Web "$RUNNER_TEMP/godot-web/index.html"
-      - name: Assemble Cloudflare Pages bundle
-        run: python3 tools/ci/package_web.py "$RUNNER_TEMP/godot-web" "$RUNNER_TEMP/pages"
+      - name: Assemble Cloudflare Worker bundle
+        run: python3 tools/ci/package_web.py "$RUNNER_TEMP/godot-web" "$RUNNER_TEMP/studio-worker"
       - uses: actions/upload-artifact@v4
         with:
-          name: studio-pages
-          path: ${{ runner.temp }}/pages
+          name: studio-worker
+          path: ${{ runner.temp }}/studio-worker
           if-no-files-found: error
 
   deploy:
-    name: Deploy studio site to Cloudflare Pages
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_PAGES_PROJECT != '' }}
+    name: Deploy studio site to Cloudflare Workers
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_WORKER_NAME != '' }}
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: studio-pages
-          path: pages
+          name: studio-worker
+          path: studio-worker
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - name: Upload production deployment
+        working-directory: studio-worker
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
         run: |
           : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID repository variable}"
           : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN repository secret}"
-          npx --yes wrangler@4.165.0 pages deploy pages --project-name "$CLOUDFLARE_PAGES_PROJECT" --branch main
+          npx --yes wrangler@4.165.0 deploy --config wrangler.json --name "$CLOUDFLARE_WORKER_NAME"
