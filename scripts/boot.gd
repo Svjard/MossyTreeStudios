@@ -2,10 +2,13 @@ extends Control
 
 const LOGO: Texture2D = preload("res://assets/logo/mossy_tree_studio.png")
 const STORM_SHADER: Shader = preload("res://shaders/intro_storm.gdshader")
+const MENU_BUTTON = preload("res://scripts/menu_button.gd")
 const MAIN_SCENE: String = "res://scenes/MainMenu.tscn"
 const LOGO_HOLD: float = 0.70
 const STRIKE_TIME: float = 1.08
 const INTRO_DURATION: float = 3.98
+
+static var _web_intro_started := false
 
 var _storm: ColorRect
 var _storm_material: ShaderMaterial
@@ -61,6 +64,29 @@ func _ready() -> void:
     skip.offset_right = -16.0
     skip.offset_bottom = -15.0
 
+    if OS.has_feature("web") and not _web_intro_started:
+        _wait_for_web_start(skip)
+
+func _wait_for_web_start(skip: Button) -> void:
+    # Browser audio needs a gesture on the game page before the intro starts.
+    set_process(false)
+    skip.hide()
+    var start := MENU_BUTTON.create("Start Game", true)
+    add_child(start)
+    start.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+    start.offset_left = -90.0
+    start.offset_right = 90.0
+    start.offset_top = -72.0
+    start.offset_bottom = -24.0
+    start.pressed.connect(func():
+        _web_intro_started = true
+        start.hide()
+        start.queue_free()
+        skip.show()
+        set_process(true)
+    )
+    start.grab_focus()
+
 func _process(delta: float) -> void:
     var previous := _elapsed
     _elapsed += delta
@@ -80,5 +106,7 @@ func _advance_to_menu() -> void:
     get_tree().change_scene_to_file(MAIN_SCENE)
 
 func _unhandled_key_input(event: InputEvent) -> void:
+    if OS.has_feature("web") and not _web_intro_started:
+        return
     if event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
         _advance_to_menu()
