@@ -1,8 +1,8 @@
-name: Mobile release
+name: Mobile store uploads
 
 on:
   push:
-    tags: ['mobile-v*']
+    branches: [main]
   workflow_dispatch:
     inputs:
       platform:
@@ -48,7 +48,7 @@ env:
 
 jobs:
   release-config:
-    name: Validate release ref and version
+    name: Resolve store build configuration
     runs-on: ubuntu-24.04
     outputs:
       platform: ${{ steps.config.outputs.platform }}
@@ -57,62 +57,47 @@ jobs:
       upload: ${{ steps.config.outputs.upload }}
       play-format: ${{ steps.config.outputs.play_format }}
     steps:
-      - uses: actions/checkout@v5
-        if: github.event_name == 'push'
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Resolve release configuration
+      - name: Resolve version and build number
         id: config
+        shell: python
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          TAG_RELEASE_PLATFORM: ${{ vars.MOBILE_RELEASE_PLATFORM }}
+          MOBILE_APP_VERSION: ${{ vars.MOBILE_APP_VERSION }}
+          MOBILE_BUILD_OFFSET: ${{ vars.MOBILE_BUILD_OFFSET }}
           PLATFORM: ${{ inputs.platform }}
           APP_VERSION: ${{ inputs.app_version }}
           BUILD_NUMBER: ${{ inputs.build_number }}
           UPLOAD: ${{ inputs.upload }}
           PLAY_FORMAT: ${{ inputs.play_format }}
         run: |
-          set -euo pipefail
-          version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
-          build_pattern='[1-9][0-9]{0,8}'
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            if [[ ! "$GITHUB_REF" =~ ^refs/tags/mobile-v($version_pattern)-build\.($build_pattern)$ ]]; then
-              echo "::error::Use a mobile-vX.Y.Z-build.N release tag, for example mobile-v0.1.0-build.2."
-              exit 1
-            fi
-            APP_VERSION="${BASH_REMATCH[1]}"
-            BUILD_NUMBER="${BASH_REMATCH[5]}"
-            if ! git merge-base --is-ancestor "$GITHUB_SHA" "refs/remotes/origin/$DEFAULT_BRANCH"; then
-              echo "::error::The tag must point to a commit on the default branch."
-              exit 1
-            fi
-            PLATFORM="${TAG_RELEASE_PLATFORM:-both}"
-            UPLOAD=true
-            PLAY_FORMAT=aab
-          elif [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-            echo "::error::Run manual mobile releases from the default branch."
-            exit 1
-          fi
-          if [[ ! "$APP_VERSION" =~ ^$version_pattern$ || ! "$BUILD_NUMBER" =~ ^$build_pattern$ ]]; then
-            echo "::error::Use an X.Y.Z app version and a positive build number of up to nine digits."
-            exit 1
-          fi
-          case "$PLATFORM" in
-            both|ios|android) ;;
-            *) echo "::error::MOBILE_RELEASE_PLATFORM must be both, ios, or android."; exit 1 ;;
-          esac
-          case "$PLAY_FORMAT" in
-            aab|apk) ;;
-            *) echo "::error::Expected aab or apk."; exit 1 ;;
-          esac
-          {
-            printf 'platform=%s\n' "$PLATFORM"
-            printf 'app_version=%s\n' "$APP_VERSION"
-            printf 'build_number=%s\n' "$BUILD_NUMBER"
-            printf 'upload=%s\n' "$UPLOAD"
-            printf 'play_format=%s\n' "$PLAY_FORMAT"
-          } >> "$GITHUB_OUTPUT"
+          import os
+          import re
+
+          env = os.environ
+          if env["GITHUB_REF"] != f"refs/heads/{env['DEFAULT_BRANCH']}":
+              raise SystemExit("Run store uploads from the default branch.")
+
+          if env["GITHUB_EVENT_NAME"] == "push":
+              offset = env["MOBILE_BUILD_OFFSET"] or "1000"
+              if not re.fullmatch(r"0|[1-9][0-9]{0,8}", offset):
+                  raise SystemExit("MOBILE_BUILD_OFFSET must be a non-negative decimal integer of up to nine digits.")
+              version = env["MOBILE_APP_VERSION"] or "0.1.0"
+              build = str(int(offset) + int(env["GITHUB_RUN_NUMBER"]))
+              platform, upload, play_format = "both", "true", "aab"
+          else:
+              version, build = env["APP_VERSION"], env["BUILD_NUMBER"]
+              platform, upload, play_format = env["PLATFORM"], env["UPLOAD"], env["PLAY_FORMAT"]
+
+          if not re.fullmatch(r"(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}", version):
+              raise SystemExit("Use an X.Y.Z app version.")
+          if not re.fullmatch(r"[1-9][0-9]{0,8}", build):
+              raise SystemExit("Use a positive build number of up to nine digits.")
+          if platform not in {"both", "ios", "android"} or play_format not in {"aab", "apk"}:
+              raise SystemExit("Choose a valid platform and Android package format.")
+
+          with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"platform={platform}", f"app_version={version}", f"build_number={build}",
+                    f"upload={upload}", f"play_format={play_format}", sep="\n", file=output)
 
   test:
     needs: release-config
@@ -121,7 +106,7 @@ jobs:
       tests_only: true
 
   android:
-    name: Signed Android build and Google Play internal upload
+    name: Signed Android build and Google Play draft upload
     if: needs.release-config.outputs.platform != 'ios'
     needs: [release-config, test]
     environment: google-play
@@ -162,7 +147,7 @@ jobs:
       - name: Install Fastlane
         if: needs.release-config.outputs.upload == 'true'
         run: gem install fastlane --no-document --version "$FASTLANE_VERSION"
-      - name: Upload to Google Play internal testing
+      - name: Upload draft to Google Play Internal testing
         if: needs.release-config.outputs.upload == 'true'
         env:
           PLAY_FORMAT: ${{ needs.release-config.outputs.play-format }}
@@ -175,7 +160,8 @@ jobs:
           trap 'rm -f "$credentials"' EXIT
           printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$credentials"
           fastlane supply --json_key "$credentials" --package_name "$ANDROID_APPLICATION_ID" \
-            --track internal --release_status completed \
+            --track internal --release_status draft \
+            --changes_not_sent_for_review true --rescue_changes_not_sent_for_review false \
             "--$PLAY_FORMAT" "$RUNNER_TEMP/mobile/LastHegemon.$PLAY_FORMAT" \
             --skip_upload_metadata true --skip_upload_images true \
             --skip_upload_screenshots true --skip_upload_changelogs true
@@ -245,4 +231,5 @@ jobs:
               json.dump(key, output)
           PY
           fastlane pilot upload --api_key_path "$api_key" \
-            --ipa "$RUNNER_TEMP/mobile/LastHegemon.ipa" --skip_waiting_for_build_processing true
+            --ipa "$RUNNER_TEMP/mobile/LastHegemon.ipa" \
+            --skip_submission true --skip_waiting_for_build_processing true

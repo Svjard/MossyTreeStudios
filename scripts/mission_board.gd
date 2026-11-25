@@ -7,6 +7,7 @@ const TURN = preload("res://scripts/mission_turn.gd")
 const TURN_CONTROLS = preload("res://scripts/turn_controls.gd")
 const SETUP = preload("res://scripts/mission_setup.gd")
 const MENU_BUTTON = preload("res://scripts/menu_button.gd")
+const SAVE_SLOTS = preload("res://scripts/save_slots.gd")
 const STARFIELD = preload("res://scenes/Starfield.tscn")
 const MAIN_MENU = "res://scenes/MainMenu.tscn"
 const GOLD = Color("#edbd70")
@@ -29,6 +30,8 @@ var _hand_selection: Array[int] = []
 var _lineup: Label
 var _lineup_cards: HFlowContainer
 var _turn_controls: VBoxContainer
+var _save_status: Label
+var _save_message := ""
 var _tutorial_action: Button
 var _tour_targets: Dictionary = {}
 var _tour_overlay: Control
@@ -416,11 +419,22 @@ func _layout() -> void:
     var header := _row(content, 8)
     var title := _label(header, "LAST HEGEMON", 20, GOLD)
     title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    if not _board.has("tutorial"):
+        var save := MENU_BUTTON.create("Save Game", false)
+        save.name = "SaveGame"
+        save.add_theme_font_size_override("font_size", 14)
+        save.custom_minimum_size.y = 38
+        save.pressed.connect(_save_game)
+        header.add_child(save)
     var menu := MENU_BUTTON.create("Main Menu", false)
     menu.add_theme_font_size_override("font_size", 14)
     menu.custom_minimum_size.y = 38
     menu.pressed.connect(_return_to_menu)
     header.add_child(menu)
+    if not _board.has("tutorial"):
+        _save_status = _label(content, _save_message, 14, INK)
+        _save_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        _save_status.visible = not _save_message.is_empty()
 
     if _board.has("tutorial") and int(_board["tutorial"]["step"]) in [2, 4, 5, 6, 7, 8, 9]:
         if int(_board["tutorial"]["step"]) == 7 and _board["tutorial"]["done"]:
@@ -662,8 +676,6 @@ func _reference_bullets(parent: VBoxContainer, heading: String, items: Array[Str
 func _turn_changed() -> void:
     _hand_selection.clear()
     _hand = _board["crew"][0]["hand"]
-    if not GameState.save_active_board():
-        push_warning("Could not save the latest turn.")
     _layout_size = Vector2.ZERO
     _layout()
     if _turn_controls != null and _board["turn"]["phase"] in ["repair", "tag_repair", "command", "won", "lost"]:
@@ -979,6 +991,18 @@ func _show_pile(title: String, cards: Array, empty_message: String, enemy_suit :
 
 func _starting_player() -> String:
     return str(_crew[int(_board["starting_seat"])]["callsign"])
+
+func _save_game() -> void:
+    var dialog := SAVE_SLOTS.new()
+    dialog.saving = true
+    dialog.completed.connect(_show_save_confirmation)
+    add_child(dialog)
+    dialog.open(size.x)
+
+func _show_save_confirmation(slot: int) -> void:
+    _save_message = "Game saved to Slot %d." % slot
+    _save_status.text = _save_message
+    _save_status.show()
 
 func _return_to_menu() -> void:
     get_tree().change_scene_to_file(MAIN_MENU)

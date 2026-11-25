@@ -22,9 +22,9 @@ godot --headless --path . --script tests/mission_rules_test.gd
 
 In **GitHub → Settings → Environments**, create `testflight` and `google-play`.
 Add the matching variables and secrets to each environment. In each environment,
-allow your default branch for manual releases and add a **Tag** rule for
-`mobile-v*` to enable tag-triggered releases. The app IDs must match the app
-records in the stores.
+allow deployments from `main` and ensure any environment protection rules
+allow the uploads to run unattended. The app IDs must match the app records in
+the stores.
 
 | Environment | GitHub variables |
 |---|---|
@@ -61,39 +61,41 @@ PowerShell, replacing the path for each secret.
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\file")) | Set-Clipboard
 ```
 
-### Publish automatically from a release tag
+### Upload signed builds automatically
 
-Once store signing and first-upload setup are complete, tag a commit on the
-default branch with the app version and an unused build number.
+Once store signing and first-upload setup are complete, a push to `main`
+starts **Mobile store uploads**. After the gameplay tests pass, it signs and
+uploads the IPA to TestFlight and the AAB to Google Play as a draft on the
+**Internal testing** track.
 
-```sh
-git tag mobile-v0.1.0-build.2
-git push origin mobile-v0.1.0-build.2
-```
+| Optional GitHub repository variable | Default | Purpose |
+|---|---|---|
+| `MOBILE_APP_VERSION` | `0.1.0` | Store version in `X.Y.Z` format. Set it to the version you plan to release. |
+| `MOBILE_BUILD_OFFSET` | `1000` | Added to the workflow run number for both platforms. Raise it if needed so the next automatic build number exceeds the highest one already uploaded to either store. |
 
-The tag starts **Mobile release**, which runs the game tests, signs the selected
-platform builds, and uploads to TestFlight and Google Play Internal testing.
-Tag releases use an AAB for Google Play. To publish only one platform from
-tags, set the repository variable `MOBILE_RELEASE_PLATFORM` to `android` or
-`ios`. It defaults to `both`.
+When Apple finishes processing the build, open **App Store Connect → TestFlight**
+to manage beta distribution, or select the build for the App Store version you
+want to submit. In **Play Console → Internal testing**, review the draft or
+select the uploaded bundle for another track. Submit and roll out releases in
+the respective consoles.
 
-### Build and upload a release manually
+### Build or upload on demand
 
-1. In GitHub, open **Actions → Mobile release → Run workflow** and select the
+1. In GitHub, open **Actions → Mobile store uploads → Run workflow** and select the
    default branch.
 2. Choose **ios**, **android**, or **both**, set the app version, and use a
    build number higher than the last one uploaded to either selected store.
 3. Leave **upload** checked to send the IPA to TestFlight and the Android
-   package to Google Play's **Internal testing** track. Uncheck it for signed
+   package to Google Play as an **Internal testing** draft. Uncheck it for signed
    artifacts only, such as the first Play Console upload.
 4. Use **aab** for new Google Play apps. Choose **apk** only for an existing
    app whose Play Console accepts APK uploads. The Android job always retains
    both signed files as artifacts. [Android App Bundle requirement](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html)
 
-TestFlight processes the uploaded build before it becomes available. Assign it
-to the intended tester groups in App Store Connect. To retry after a partial
-upload, select only the platform that failed and use a fresh build number if
-that store already accepted the previous upload.
+To retry after a partial upload, select only the platform that failed. A rerun
+uses the original build number. If the store already accepted that number, start
+a new run or provide a fresh number in **Run workflow**. Keep the next automatic
+build above any numbers reserved by manual uploads.
 
 ## Browser build and Cloudflare Workers
 

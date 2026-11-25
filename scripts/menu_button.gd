@@ -6,6 +6,10 @@ const CYAN = Color(0.29, 0.81, 0.99, 1.0)
 static func create(value: String, primary: bool) -> Button:
     var button := Button.new()
     button.text = value
+    apply_style(button, primary)
+    return button
+
+static func apply_style(button: Button, primary: bool) -> void:
     button.focus_mode = Control.FOCUS_ALL
     button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
     button.add_theme_color_override("font_color", OFFWHITE)
@@ -16,7 +20,6 @@ static func create(value: String, primary: bool) -> Button:
     button.add_theme_stylebox_override("hover", button_style(primary, true))
     button.add_theme_stylebox_override("pressed", button_style(true, true))
     button.add_theme_stylebox_override("focus", _focus_style())
-    return button
 
 static func button_style(primary: bool, hover: bool) -> StyleBoxFlat:
     var style := StyleBoxFlat.new()

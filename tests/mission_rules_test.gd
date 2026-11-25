@@ -291,7 +291,7 @@ func _test_tutorial_board() -> void:
     _expect(scene._tour_overlay.target == scene._tour_targets["scrap_count"], "Counterstrike result highlights Scrap count")
     _expect(scene._tour_targets["scrap_count"].text == "(1)", "Counterstrike adds one card to Scrap")
     _expect(scene._tour_targets.has("decks") and scene._tour_targets.has("hand"), "Counterstrike shows decks and remaining hand")
-    _expect(state.save_active_board(), "Training save is a safe no-op")
+    _expect(not state.save_active_board(1), "Training cannot overwrite a saved mission")
     var saved_after := FileAccess.get_file_as_string("user://last_hegemon_mission.json") if FileAccess.file_exists("user://last_hegemon_mission.json") else ""
     _expect(saved_before == saved_after, "Training preserves existing save")
     scene.queue_free()

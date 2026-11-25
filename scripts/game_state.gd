@@ -4,7 +4,8 @@ extends Node
 
 const SETTINGS_FILE = "user://last_hegemon_settings.json"
 const SETUP = preload("res://scripts/mission_setup.gd")
-const SAVE_FILE = "user://last_hegemon_mission.json"
+const SAVE_SLOT_COUNT = 3
+const LEGACY_SAVE_FILE = "user://last_hegemon_mission.json"
 const DIFFICULTIES = ["Cadet", "Veteran", "Admiral"]
 
 var audio_enabled := true  # Legacy compatibility for the intro audio.
@@ -98,31 +99,15 @@ func save_preferences() -> bool:
     file.flush()
     return file.get_error() == OK
 
-func store_mission(
+func start_mission(
     callsign: String, mission_difficulty: String, specialist_role: String, ai_players: int
-) -> bool:
-    if ai_players < 0 or ai_players >= SETUP.ROLES.size():
-        return false
-    var crew_size := ai_players + 1
-    var board := SETUP.build(callsign, specialist_role if specialist_role in SETUP.ROLES else "Pilot", crew_size)
-    board["difficulty"] = mission_difficulty
-    var data := {
-        "callsign": callsign,
-        "difficulty": mission_difficulty,
-        "crew_size": crew_size,
-        "specialist_role": specialist_role,
-        "ai_players": ai_players,
-        "chapter": "Prelaunch",
-        "version": 2,
-        "board": board,
-    }
-    if not _write_mission(data):
-        return false
-    active_board = board
-    return true
+) -> void:
+    var role := specialist_role if specialist_role in SETUP.ROLES else "Pilot"
+    active_board = SETUP.build(callsign, role, ai_players + 1)
+    active_board["difficulty"] = mission_difficulty
 
-func load_mission_board() -> bool:
-    var mission := get_mission()
+func load_mission_board(slot: int) -> bool:
+    var mission := get_mission(slot)
     if mission.is_empty():
         return false
     if not mission.has("board"):
@@ -134,36 +119,74 @@ func load_mission_board() -> bool:
         )
         mission["board"]["difficulty"] = mission.get("difficulty", "Veteran")
         mission["version"] = 2
-        if not _write_mission(mission):
+        if not _write_mission(slot, mission):
             return false
     active_board = mission["board"]
     active_board["difficulty"] = mission.get("difficulty", active_board.get("difficulty", "Veteran"))
     return true
 
-func save_active_board() -> bool:
-    if active_board.has("tutorial"):
-        return true  # Training never replaces a saved mission.
-    var mission := get_mission()
-    if mission.is_empty():
+func save_active_board(slot: int) -> bool:
+    if active_board.is_empty() or active_board.has("tutorial") or slot < 1 or slot > SAVE_SLOT_COUNT:
         return false
-    mission["board"] = active_board
-    return _write_mission(mission)
+    var crew: Array = active_board["crew"]
+    return _write_mission(slot, {
+        "callsign": crew[0]["callsign"],
+        "difficulty": active_board.get("difficulty", "Veteran"),
+        "crew_size": crew.size(),
+        "specialist_role": crew[0]["role"],
+        "ai_players": crew.size() - 1,
+        "version": 2,
+        "board": active_board,
+    })
 
-func _write_mission(data: Dictionary) -> bool:
-    var file := FileAccess.open(SAVE_FILE, FileAccess.WRITE)
+func _write_mission(slot: int, data: Dictionary) -> bool:
+    var path := _slot_path(slot)
+    var pending := path + ".%d.tmp" % OS.get_process_id()
+    var file := FileAccess.open(pending, FileAccess.WRITE)
     if file == null:
         return false
     file.store_string(JSON.stringify(data, "  "))
     file.flush()
-    return file.get_error() == OK
+    var written := file.get_error() == OK
+    file.close()
+    # Keep the last good save in place until the replacement is complete.
+    if written and DirAccess.rename_absolute(pending, path) == OK:
+        return true
+    DirAccess.remove_absolute(pending)
+    return false
 
-func get_mission() -> Dictionary:
-    if not FileAccess.file_exists(SAVE_FILE):
-        return {}
-    var file := FileAccess.open(SAVE_FILE, FileAccess.READ)
+func _slot_path(slot: int) -> String:
+    return "user://last_hegemon_mission_%d.json" % slot
+
+func has_save_file(slot: int) -> bool:
+    return slot >= 1 and slot <= SAVE_SLOT_COUNT and FileAccess.file_exists(_slot_path(slot))
+
+func get_mission(slot: int) -> Dictionary:
+    if has_save_file(slot):
+        return _read_mission(_slot_path(slot))
+    if slot == 1 and FileAccess.file_exists(LEGACY_SAVE_FILE):
+        var legacy := _read_mission(LEGACY_SAVE_FILE)
+        # The first three-slot build used this path for manual Slot 1 saves too.
+        # Earlier automatic saves always carried the chapter field.
+        if not legacy.has("chapter") and legacy.get("board", {}).has("turn"):
+            return legacy
+    return {}
+
+func _read_mission(path: String) -> Dictionary:
+    var file := FileAccess.open(path, FileAccess.READ)
     if file == null:
         return {}
     var data = JSON.parse_string(file.get_as_text())
-    if typeof(data) == TYPE_DICTIONARY:
-        return data
-    return {}
+    if not (data is Dictionary):
+        return {}
+    if not data.has("board"):
+        return data if data.has("callsign") else {}
+    var board = data["board"]
+    if not (board is Dictionary) or not (board.get("crew") is Array) or board["crew"].is_empty():
+        return {}
+    for pile in ["armada", "supply", "scrap", "reserve"]:
+        if not (board.get(pile) is Array):
+            return {}
+    if not (board.get("current_ship") is Dictionary and board.get("sensor_ship") is Dictionary):
+        return {}
+    return data

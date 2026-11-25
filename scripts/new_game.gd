@@ -26,7 +26,6 @@ var _configuration: GridContainer
 var _callsign: LineEdit
 var _ai: OptionButton
 var _difficulty: OptionButton
-var _error: Label
 var _launch_button: Button
 var _role_group := ButtonGroup.new()
 var _badge_views: Array[Control] = []
@@ -122,10 +121,6 @@ func _ready() -> void:
     _launch_button.pressed.connect(_launch)
     actions.add_child(_launch_button)
 
-    _error = _label("Unable to save the mission on this device. Try again.", 20, Color("#ffb3a7"))
-    _error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    _error.hide()
-    content.add_child(_error)
     _refresh_launch()
 
     resized.connect(_layout)
@@ -337,10 +332,7 @@ func _launch() -> void:
     var role: String = ROLES[_selected_role][0]
     var ai_count := _ai.get_selected_id()
     var difficulty := _difficulty.get_item_text(_difficulty.selected)
-    if not GameState.store_mission(callsign, difficulty, role, ai_count):
-        _error.show()
-        _scroll.ensure_control_visible.call_deferred(_error)
-        return
+    GameState.start_mission(callsign, difficulty, role, ai_count)
 
     get_tree().change_scene_to_file("res://scenes/MissionBoard.tscn")
 

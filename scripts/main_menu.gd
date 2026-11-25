@@ -1,14 +1,11 @@
 extends Control
 ## Responsive iOS/iPadOS menu: 1-column portrait, 4-column landscape.
 
-const INTRO_SCENE = "res://scenes/Boot.tscn"
 const SETTINGS_SCENE = "res://scenes/Settings.tscn"
 const STARFIELD_SCENE = preload("res://scenes/Starfield.tscn")
 const MENU_BUTTON = preload("res://scripts/menu_button.gd")
+const SAVE_SLOTS = preload("res://scripts/save_slots.gd")
 const OFFWHITE = Color(0.88, 0.95, 0.98, 1.0)
-const MUTED = Color(0.53, 0.69, 0.76, 1.0)
-const CYAN = Color(0.29, 0.81, 0.99, 1.0)
-const DARK = Color(0.018, 0.057, 0.097, 0.95)
 
 var starfield: ColorRect
 var star_material: ShaderMaterial
@@ -19,10 +16,6 @@ var title_fallback: TextureRect
 var command_panel: Control
 var button_bar: GridContainer
 var buttons: Array[Button] = []
-var overlay_shade: ColorRect
-var overlay_panel: PanelContainer
-var overlay_body: VBoxContainer
-var overlay_scroll: ScrollContainer
 var _ship_home := Vector2.ZERO
 var _clock := 0.0
 var _using_official_font := false
@@ -33,7 +26,6 @@ func _ready() -> void:
     _build_title()
     _build_ship()
     _build_navigation()
-    _build_overlay()
     _apply_preferences()
     resized.connect(_layout)
     get_viewport().size_changed.connect(_layout)
@@ -114,41 +106,6 @@ func _build_navigation() -> void:
     var settings := _create_button("SETTINGS", false)
     settings.pressed.connect(_open_settings)
     buttons = [new_game, load_game, learn, settings]
-
-func _build_overlay() -> void:
-    overlay_shade = ColorRect.new()
-    overlay_shade.color = Color(0.0, 0.01, 0.03, 0.81)
-    overlay_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-    overlay_shade.visible = false
-    overlay_shade.mouse_filter = Control.MOUSE_FILTER_STOP
-    add_child(overlay_shade)
-
-    overlay_panel = PanelContainer.new()
-    var panel_style := StyleBoxFlat.new()
-    panel_style.bg_color = Color(0.012, 0.045, 0.08, 0.98)
-    panel_style.border_color = Color(0.19, 0.60, 0.78, 0.90)
-    panel_style.set_border_width_all(2)
-    panel_style.set_corner_radius_all(13)
-    overlay_panel.add_theme_stylebox_override("panel", panel_style)
-    overlay_panel.visible = false
-    add_child(overlay_panel)
-
-    var outer_margin := MarginContainer.new()
-    outer_margin.add_theme_constant_override("margin_left", 26)
-    outer_margin.add_theme_constant_override("margin_right", 26)
-    outer_margin.add_theme_constant_override("margin_top", 20)
-    outer_margin.add_theme_constant_override("margin_bottom", 20)
-    overlay_panel.add_child(outer_margin)
-
-    overlay_scroll = ScrollContainer.new()
-    overlay_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-    overlay_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    overlay_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-    outer_margin.add_child(overlay_scroll)
-    overlay_body = VBoxContainer.new()
-    overlay_body.add_theme_constant_override("separation", 13)
-    overlay_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    overlay_scroll.add_child(overlay_body)
 
 func _layout() -> void:
     var view := get_viewport_rect().size
@@ -250,12 +207,6 @@ func _layout() -> void:
     ship_glow.position = _ship_home - Vector2(ship_width * 0.10, ship_height * 0.15)
     ship_glow.size = Vector2(ship_width * 1.2, ship_height * 1.3)
 
-    if overlay_panel != null:
-        var modal_w := minf(w - 32.0, 590.0)
-        var modal_h := minf(h - 32.0, 495.0)
-        overlay_panel.size = Vector2(modal_w, modal_h)
-        overlay_panel.position = (view - overlay_panel.size) * 0.5
-
 func _apply_preferences() -> void:
     var ship_path := "res://assets/ships/ship_white.png" if GameState.hull_finish == "white" else "res://assets/ships/ship_dark.png"
     ship_view.texture = load(ship_path)
@@ -276,37 +227,6 @@ func _create_button(value: String, primary: bool) -> Button:
     button_bar.add_child(button)
     return button
 
-func _open_overlay(heading: String, description: String) -> void:
-    for existing in overlay_body.get_children():
-        overlay_body.remove_child(existing)
-        existing.queue_free()
-    overlay_shade.visible = true
-    overlay_panel.visible = true
-    overlay_scroll.scroll_vertical = 0
-    var heading_label := _make_label(heading, 31, CYAN)
-    heading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    overlay_body.add_child(heading_label)
-    var divider := HSeparator.new()
-    overlay_body.add_child(divider)
-    var text_label := _make_label(description, 16, MUTED)
-    text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    text_label.custom_minimum_size.y = 45
-    overlay_body.add_child(text_label)
-
-func _add_modal_button(value: String, callback: Callable) -> void:
-    var button := Button.new()
-    button.text = value
-    button.custom_minimum_size = Vector2(0.0, 49.0)
-    button.add_theme_font_size_override("font_size", 17)
-    button.add_theme_stylebox_override("normal", MENU_BUTTON.button_style(false, false))
-    button.add_theme_stylebox_override("hover", MENU_BUTTON.button_style(false, true))
-    button.pressed.connect(callback)
-    overlay_body.add_child(button)
-
-func _close_overlay() -> void:
-    overlay_shade.visible = false
-    overlay_panel.visible = false
-
 func _open_settings() -> void:
     get_tree().change_scene_to_file(SETTINGS_SCENE)
 
@@ -314,23 +234,13 @@ func _open_new_game() -> void:
     get_tree().change_scene_to_file("res://scenes/NewGame.tscn")
 
 func _open_load_game() -> void:
-    if GameState.load_mission_board():
-        get_tree().change_scene_to_file("res://scenes/MissionBoard.tscn")
-        return
-    _open_overlay("LOAD GAME", "No saved mission could be loaded from this device.")
-    _add_modal_button("BACK TO MENU", _close_overlay)
+    var dialog := SAVE_SLOTS.new()
+    dialog.completed.connect(_open_saved_mission)
+    add_child(dialog)
+    dialog.open(size.x)
 
-func _replay_intro() -> void:
-    get_tree().change_scene_to_file(INTRO_SCENE)
-
-func _unhandled_key_input(event: InputEvent) -> void:
-    if not event.is_action_pressed("ui_cancel"):
-        return
-    if overlay_panel.visible:
-        _close_overlay()
-    else:
-        return
-    get_viewport().set_input_as_handled()
+func _open_saved_mission(_slot: int) -> void:
+    get_tree().change_scene_to_file("res://scenes/MissionBoard.tscn")
 
 func _open_tutorial() -> void:
     GameState.active_board = preload("res://scripts/tutorial.gd").build()
