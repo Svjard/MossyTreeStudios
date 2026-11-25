@@ -2,14 +2,51 @@
 set -euo pipefail
 
 export CI_PLATFORM=ios
-python3 tools/ci/configure_export.py
-xcodebuild -version
-xcodebuild -showsdks
-
 work="$RUNNER_TEMP/ios"
 output="$RUNNER_TEMP/mobile"
 archive="$work/LastHegemon.xcarchive"
 mkdir -p "$work/project" "$output"
+
+if [[ "${CI_SIGNED:-false}" == true ]]; then
+  : "${APPLE_CERTIFICATE_P12_B64:?Missing Apple Distribution certificate}"
+  : "${APPLE_CERTIFICATE_PASSWORD:?Missing Apple certificate password}"
+  : "${APPLE_PROVISIONING_PROFILE_B64:?Missing App Store provisioning profile}"
+  umask 077
+  keychain="$work/signing.keychain-db"
+  profile_path=""
+  cleanup() {
+    if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
+    if [[ -n "$profile_path" ]]; then rm -f "$profile_path"; fi
+    rm -f "$work/signing.p12" "$work/app.mobileprovision" "$work/profile.plist"
+  }
+  trap cleanup EXIT
+  printf '%s' "$APPLE_PROVISIONING_PROFILE_B64" | base64 -D > "$work/app.mobileprovision"
+  security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist"
+  profile_team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$work/profile.plist")"
+  profile_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$work/profile.plist")"
+  profile_app="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$work/profile.plist")"
+  configured_team="${APPLE_TEAM_ID:-}"
+  configured_team="${configured_team#"${configured_team%%[![:space:]]*}"}"
+  configured_team="${configured_team%"${configured_team##*[![:space:]]}"}"
+  if [[ ! "$profile_team" =~ ^[A-Z0-9]{10}$ ]]; then
+    echo "The provisioning profile must contain a valid Apple Team ID." >&2
+    exit 1
+  fi
+  if [[ -n "$configured_team" && "$configured_team" != "$profile_team" ]]; then
+    echo "APPLE_TEAM_ID in GitHub must match the Team ID in the provisioning profile." >&2
+    exit 1
+  fi
+  export APPLE_TEAM_ID="$profile_team"
+fi
+
+python3 tools/ci/configure_export.py
+if [[ "${CI_SIGNED:-false}" == true && "$profile_app" != *".$IOS_BUNDLE_ID" ]]; then
+  echo "The provisioning profile does not match IOS_BUNDLE_ID." >&2
+  exit 1
+fi
+
+xcodebuild -version
+xcodebuild -showsdks
 godot --headless --editor --import --path .
 godot --headless --path . --export-release "iOS" "$work/project/LastHegemon.ipa"
 project="$work/project/LastHegemon.xcodeproj"
@@ -23,21 +60,8 @@ if [[ "${CI_SIGNED:-false}" != true ]]; then
   exit
 fi
 
-: "${APPLE_CERTIFICATE_P12_B64:?Missing Apple Distribution certificate}"
-: "${APPLE_CERTIFICATE_PASSWORD:?Missing Apple certificate password}"
-: "${APPLE_PROVISIONING_PROFILE_B64:?Missing App Store provisioning profile}"
-umask 077
-keychain="$work/signing.keychain-db"
-profile_path=""
-cleanup() {
-  security delete-keychain "$keychain" >/dev/null 2>&1 || true
-  if [[ -n "$profile_path" ]]; then rm -f "$profile_path"; fi
-  rm -f "$work/signing.p12" "$work/app.mobileprovision" "$work/profile.plist"
-}
-trap cleanup EXIT
 keychain_password="$(openssl rand -hex 24)"
 printf '%s' "$APPLE_CERTIFICATE_P12_B64" | base64 -D > "$work/signing.p12"
-printf '%s' "$APPLE_PROVISIONING_PROFILE_B64" | base64 -D > "$work/app.mobileprovision"
 security create-keychain -p "$keychain_password" "$keychain"
 security set-keychain-settings -lut 21600 "$keychain"
 security unlock-keychain -p "$keychain_password" "$keychain"
@@ -45,14 +69,6 @@ security import "$work/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWO
 security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
 security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
 
-security cms -D -i "$work/app.mobileprovision" > "$work/profile.plist"
-profile_uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$work/profile.plist")"
-profile_team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$work/profile.plist")"
-profile_app="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$work/profile.plist")"
-if [[ "$profile_team" != "$APPLE_TEAM_ID" || "$profile_app" != *".$IOS_BUNDLE_ID" ]]; then
-  echo "Provisioning profile does not match APPLE_TEAM_ID and IOS_BUNDLE_ID." >&2
-  exit 1
-fi
 profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 mkdir -p "$profile_dir"
 profile_path="$profile_dir/$profile_uuid.mobileprovision"

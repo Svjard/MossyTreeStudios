@@ -161,7 +161,7 @@ jobs:
           printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$credentials"
           fastlane supply --json_key "$credentials" --package_name "$ANDROID_APPLICATION_ID" \
             --track internal --release_status draft \
-            --changes_not_sent_for_review true --rescue_changes_not_sent_for_review false \
+            --rescue_changes_not_sent_for_review true \
             "--$PLAY_FORMAT" "$RUNNER_TEMP/mobile/LastHegemon.$PLAY_FORMAT" \
             --skip_upload_metadata true --skip_upload_images true \
             --skip_upload_screenshots true --skip_upload_changelogs true

@@ -28,8 +28,11 @@ the stores.
 
 | Environment | GitHub variables |
 |---|---|
-| `testflight` | `IOS_BUNDLE_ID`, `APPLE_TEAM_ID` |
+| `testflight` | `IOS_BUNDLE_ID`, optional `APPLE_TEAM_ID` |
 | `google-play` | `ANDROID_APPLICATION_ID` |
+
+The iOS build reads the Apple Team ID from the provisioning profile. If you set
+`APPLE_TEAM_ID` in GitHub, its value must match the profile's Team ID.
 
 | Environment | GitHub secret | Value |
 |---|---|---|
