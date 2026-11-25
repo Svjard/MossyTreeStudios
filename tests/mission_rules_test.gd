@@ -18,7 +18,7 @@ func _run() -> void:
     _test_tutorial()
     await _test_tutorial_board()
     await _test_menu_music()
-    for scene in ["Boot", "MainMenu", "Settings", "NewGame", "MissionLobby", "MissionBoard"]:
+    for scene in ["Boot", "MainMenu", "Settings", "NewGame", "MissionBoard"]:
         _expect(load("res://scenes/" + scene + ".tscn") is PackedScene, "Load " + scene)
     if _failures == 0:
         print("Mission setup, turn rules and scene loading passed.")

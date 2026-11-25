@@ -61,10 +61,6 @@ PowerShell, replacing the path for each secret.
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\to\file")) | Set-Clipboard
 ```
 
-To configure online missions in store builds, add repository variables
-`SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISHABLE_KEY` together. These public
-client values are packaged in `supabase.cfg`.
-
 ### Publish automatically from a release tag
 
 Once store signing and first-upload setup are complete, tag a commit on the

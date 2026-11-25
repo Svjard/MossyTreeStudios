@@ -43,11 +43,3 @@ for key, value in settings.items():
     if count == 0:
         raise SystemExit(f"Missing preset option {key}")
 path.write_text(config, encoding="utf-8")
-
-# The client configuration contains only a public Supabase URL and publishable key.
-url = os.environ.get("SUPABASE_PROJECT_URL", "")
-publishable_key = os.environ.get("SUPABASE_PUBLISHABLE_KEY", "")
-if url or publishable_key:
-    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+/?", url) or not re.fullmatch(r"sb_publishable_[a-zA-Z0-9_-]+", publishable_key):
-        raise SystemExit("Set both Supabase repository variables to a project URL and publishable key.")
-    Path("supabase.cfg").write_text(f'[supabase]\nproject_url="{url}"\npublishable_key="{publishable_key}"\n', encoding="utf-8")

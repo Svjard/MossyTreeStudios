@@ -13,7 +13,6 @@ var hull_finish := "dark"
 var menu_volume := 0.8  # Legacy compatibility for previous save files.
 var sound_effects_volume := 80
 var music_volume := 70
-var allow_chat := true
 var difficulty := "Veteran"
 var active_board: Dictionary = {}
 var _menu_music: AudioStreamPlayer
@@ -56,7 +55,6 @@ func load_preferences() -> void:
     if not audio_enabled:
         sound_effects_volume = 0
     music_volume = clampi(int(parsed.get("music_volume", 70)), 0, 100)
-    allow_chat = bool(parsed.get("allow_chat", true))
     var selected := str(parsed.get("difficulty", "Veteran"))
     difficulty = selected if selected in DIFFICULTIES else "Veteran"
 
@@ -94,7 +92,6 @@ func save_preferences() -> bool:
         "menu_volume": menu_volume,
         "sound_effects_volume": sound_effects_volume,
         "music_volume": music_volume,
-        "allow_chat": allow_chat,
         "difficulty": difficulty,
     }
     file.store_string(JSON.stringify(data, "  "))
@@ -102,11 +99,11 @@ func save_preferences() -> bool:
     return file.get_error() == OK
 
 func store_mission(
-    callsign: String, mission_difficulty: String, crew_size: int,
-    specialist_role: String = "", ai_players: int = 0
+    callsign: String, mission_difficulty: String, specialist_role: String, ai_players: int
 ) -> bool:
-    if crew_size < 1 or crew_size > 4 or ai_players < 0 or ai_players >= crew_size:
+    if ai_players < 0 or ai_players >= SETUP.ROLES.size():
         return false
+    var crew_size := ai_players + 1
     var board := SETUP.build(callsign, specialist_role if specialist_role in SETUP.ROLES else "Pilot", crew_size)
     board["difficulty"] = mission_difficulty
     var data := {
@@ -147,7 +144,7 @@ func save_active_board() -> bool:
     if active_board.has("tutorial"):
         return true  # Training never replaces a saved mission.
     var mission := get_mission()
-    if mission.is_empty() or active_board.has("viewer_seat"):
+    if mission.is_empty():
         return false
     mission["board"] = active_board
     return _write_mission(mission)

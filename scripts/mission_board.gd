@@ -44,7 +44,7 @@ const BOARD_TOUR = [
     ["decks", "decks", "Card Decks", "This section previews the next enemy and tracks your shared decks. The numbers in parentheses show how many cards remain."],
     ["decks", "sensor", "Sensor Range", "This face-up card is the next enemy. It becomes the current enemy when your crew defeats the ship above."],
     ["decks", "armada", "Armada", "These are the enemy cards still waiting beyond Sensor Range. The training setup has no additional hidden ships; a full mission begins with twelve enemies."],
-    ["decks", "supply", "Supply", "Your shared draw deck. Scan draws from here, while Repair returns cards to its bottom. Keep the crew supplied without exceeding hand limits.\n\nSolo Reserve: in a full single-player mission, two EMPs are held outside Supply in Reserve. Spend one to cancel a Counterstrike with Emergency Pulse, or use Reboot to scrap your hand and draw a replacement up to your hand limit. Each reserved EMP is used once. Reserve is omitted from this training setup."],
+    ["decks", "supply", "Supply", "Your shared draw deck. Scan draws from here, while Repair returns cards to its bottom. Keep the crew supplied without exceeding hand limits.\n\nSolo Reserve: in a full mission without AI teammates, two EMPs are held outside Supply in Reserve. Spend one to cancel a Counterstrike with Emergency Pulse, or use Reboot to scrap your hand and draw a replacement up to your hand limit. Each reserved EMP is used once. Reserve is omitted from this training setup."],
     ["decks", "scrap", "Scrap", "Discarded cards go here. Anyone can inspect Scrap by tapping this button. Repair can recycle these cards into Supply."],
     ["hand", "hand", "Your hand", "These are your available cards. You use them both to attack and to survive Counterstrikes. Keeping cards for defense matters."],
     ["hand", "hand_card", "A card in your hand", "The rank gives its value: number cards use their number and Aces are worth 1. The suit activates a system when deployed. This 4♠ can attack for 4 and raise 4 Shields."],
@@ -168,7 +168,7 @@ func _build_tutorial(parent: Control) -> Label:
         feedback = _label(stack, "" if hull_intro else TUTORIAL.result(_board), 15, GOLD)
         feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
         if step == TUTORIAL.FINISH:
-            _tutorial_button(stack, "Start Solo Mission", func(): get_tree().change_scene_to_file("res://scenes/NewGame.tscn"))
+            _tutorial_button(stack, "Start New Mission", func(): get_tree().change_scene_to_file("res://scenes/NewGame.tscn"))
             _tutorial_button(stack, "Back to Main Menu", _return_to_menu)
         elif hull_intro:
             _tutorial_button(stack, "Next", _begin_hull_practice)
@@ -239,7 +239,7 @@ func _restart_icon(parent: Control, _step: int) -> void:
     parent.add_child(button)
 
 func _tutorial_button(parent: Control, caption: String, callback: Callable) -> Button:
-    var button := MENU_BUTTON.create(caption, caption in ["Next", "Next Step", "Deploy", "Start Solo Mission"])
+    var button := MENU_BUTTON.create(caption, caption in ["Next", "Next Step", "Deploy", "Start New Mission"])
     button.add_theme_font_size_override("font_size", 14)
     button.custom_minimum_size.y = 44
     button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -361,10 +361,9 @@ func _ready() -> void:
     if _board.is_empty():
         get_tree().change_scene_to_file.call_deferred(MAIN_MENU)
         return
-    if not _board.has("viewer_seat"):
-        TURN.initialize(_board)
+    TURN.initialize(_board)
     _crew = _board["crew"]
-    _hand = _crew[int(_board.get("viewer_seat", 0))]["hand"]
+    _hand = _crew[0]["hand"]
     add_child(STARFIELD.instantiate())
     resized.connect(_layout)
     _layout()
@@ -727,7 +726,7 @@ func _build_decks(parent: Control, rail_width: float, compact := false) -> void:
     counts.add_theme_constant_override("v_separation", 3)
     deck_row.add_child(counts)
     for key in ["armada", "supply", "reserve"]:
-        var count := _pile_count(key)
+        var count: int = _board[key].size()
         if key == "reserve" and count == 0:
             continue
         var back := CARD.new()
@@ -763,9 +762,6 @@ func _build_decks(parent: Control, rail_width: float, compact := false) -> void:
     else:
         stack.add_child(scrap)
 
-func _pile_count(key: String) -> int:
-    return int(_board.get(key + "_count", _board.get(key, []).size()))
-
 func _build_crew(parent: Control, width: float) -> void:
     if _crew.size() == 1:
         return
@@ -776,29 +772,9 @@ func _build_crew(parent: Control, width: float) -> void:
     for seat in _crew.size():
         var member: Dictionary = _crew[seat]
         var label := _label(stack, "%s · %s · %d cards" % [
-            member["callsign"], member["role"], member.get("hand_count", member.get("hand", []).size()),
+            member["callsign"], member["role"], member["hand"].size(),
         ], 13, INK)
         label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-    if _board.has("viewer_seat"):
-        var leave := MENU_BUTTON.create("Leave Mission", false)
-        leave.add_theme_font_size_override("font_size", 13)
-        leave.custom_minimum_size.y = 38
-        stack.add_child(leave)
-        var error_label := _label(stack, "", 13, INK)
-        error_label.hide()
-        error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-        leave.pressed.connect(_leave_online_mission.bind(leave, error_label))
-
-func _leave_online_mission(button: Button, error_label: Label) -> void:
-    button.disabled = true
-    var response := await LobbyClient.matchmaking("leave")
-    if response.has("error"):
-        if is_instance_valid(button):
-            button.disabled = false
-            error_label.text = str(response["error"])
-            error_label.show()
-        return
-    _return_to_menu()
 
 func _build_swipe_hand(parent: Control) -> void:
     var panel := _panel(parent)

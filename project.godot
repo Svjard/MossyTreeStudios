@@ -22,7 +22,6 @@ config/icon="res://assets/ships/ship_dark.png"
 [autoload]
 
 GameState="*res://scripts/game_state.gd"
-LobbyClient="*res://scripts/lobby_client.gd"
 
 [display]
 

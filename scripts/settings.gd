@@ -16,7 +16,6 @@ var options_panel: PanelContainer
 var options_stack: VBoxContainer
 var slider_sfx: HSlider
 var slider_music: HSlider
-var allow_chat_checkbox: CheckBox
 var save_button: Button
 var status_label: Label
 var _ship_home := Vector2.ZERO
@@ -110,39 +109,6 @@ func _build_options() -> void:
     slider_sfx = _make_slider_row("SOUND EFFECTS", GameState.sound_effects_volume)
     slider_music = _make_slider_row("MUSIC", GameState.music_volume)
 
-    var communication := HBoxContainer.new()
-    communication.add_theme_constant_override("separation", 11)
-    options_stack.add_child(communication)
-
-    var caption := _label("Communication", 15, OFFWHITE)
-    caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-    caption.custom_minimum_size.x = 130.0
-    communication.add_child(caption)
-
-    allow_chat_checkbox = CheckBox.new()
-    allow_chat_checkbox.text = "Allow chat"
-    allow_chat_checkbox.button_pressed = GameState.allow_chat
-    allow_chat_checkbox.custom_minimum_size.y = 44.0
-    allow_chat_checkbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-    allow_chat_checkbox.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-    allow_chat_checkbox.add_theme_font_size_override("font_size", 15)
-    allow_chat_checkbox.add_theme_color_override("font_color", OFFWHITE)
-    allow_chat_checkbox.add_theme_icon_override("unchecked", _chat_checkbox_icon(false))
-    allow_chat_checkbox.add_theme_icon_override("checked", _chat_checkbox_icon(true))
-    allow_chat_checkbox.add_theme_constant_override("h_separation", 8)
-    communication.add_child(allow_chat_checkbox)
-
-func _chat_checkbox_icon(checked: bool) -> ImageTexture:
-    var icon := Image.create_empty(22, 22, false, Image.FORMAT_RGBA8)
-    icon.fill(CYAN)
-    icon.fill_rect(Rect2i(2, 2, 18, 18), Color("#15536a") if checked else Color("#0a2033"))
-    if checked:
-        for step in range(5):
-            icon.fill_rect(Rect2i(5 + step, 10 + step, 2, 3), OFFWHITE)
-        for step in range(8):
-            icon.fill_rect(Rect2i(9 + step, 14 - step, 2, 3), OFFWHITE)
-    return ImageTexture.create_from_image(icon)
-
 func _make_slider_row(caption: String, value: int) -> HSlider:
     var row := HBoxContainer.new()
     row.add_theme_constant_override("separation", 11)
@@ -216,7 +182,6 @@ func _build_save() -> void:
 func _save() -> void:
     GameState.sound_effects_volume = roundi(slider_sfx.value)
     GameState.music_volume = roundi(slider_music.value)
-    GameState.allow_chat = allow_chat_checkbox.button_pressed
     if GameState.save_preferences():
         GameState.apply_audio_settings()
         get_tree().change_scene_to_file(MENU_SCENE)

@@ -24,7 +24,6 @@ var _form: VBoxContainer
 var _grid: GridContainer
 var _configuration: GridContainer
 var _callsign: LineEdit
-var _players: OptionButton
 var _ai: OptionButton
 var _difficulty: OptionButton
 var _error: Label
@@ -98,19 +97,15 @@ func _ready() -> void:
     _configuration.add_theme_constant_override("h_separation", 12)
     _configuration.add_theme_constant_override("v_separation", 10)
     _form.add_child(_configuration)
-    _players = _option("Total Players")
-    _players.tooltip_text = "Includes you. Choose 1 for solo play."
-    _players.add_item("1 (Solo)")
-    for count in range(2, 5):
-        _players.add_item(str(count))
-    _ai = _option("AI Players")
-    _ai.tooltip_text = "AI fills only the seats other than yours."
+    _ai = _option("AI Teammates")
+    _ai.add_item("0 (Solo)", 0)
+    for count in range(1, ROLES.size()):
+        _ai.add_item(str(count), count)
+    _ai.select(0)
     _difficulty = _option("Difficulty")
     for difficulty in GameState.DIFFICULTIES:
         _difficulty.add_item(difficulty)
     _difficulty.select(maxi(0, GameState.DIFFICULTIES.find(GameState.difficulty)))
-    _players.item_selected.connect(func(_index: int): _update_ai_choices())
-    _update_ai_choices()
 
     var actions := HBoxContainer.new()
     actions.add_theme_constant_override("separation", ACTION_GAP)
@@ -152,7 +147,7 @@ func _layout() -> void:
     _compact_roles = compact_roles
     _grid.columns = 1 if _compact_roles else (2 if narrow else 4)
     _update_role_picker()
-    _configuration.columns = 1 if size.x < 530.0 else 3
+    _configuration.columns = 1 if size.x < 530.0 else 2
     var portrait_scale := 1.65 if size.y > size.x and size.x >= 930.0 else 1.0
     var actions_width := _scroll.size.x - _scroll.get_v_scroll_bar().get_combined_minimum_size().x
     var action_width := (actions_width - ACTION_GAP) * 0.5 if _launch_button.visible else actions_width
@@ -331,15 +326,6 @@ func _option(caption: String) -> OptionButton:
     field.add_child(option)
     return option
 
-func _update_ai_choices() -> void:
-    var previous := maxi(0, _ai.selected)
-    var total := _players.selected + 1
-    _ai.clear()
-    for count in total:
-        _ai.add_item(str(count))
-    _ai.select(mini(previous, total - 1))
-    _ai.disabled = total == 1
-
 func _refresh_launch() -> void:
     _launch_button.disabled = _callsign.text.strip_edges().is_empty() or _selected_role < 0
     _launch_button.tooltip_text = "Enter a call sign and choose a specialist role." if _launch_button.disabled else ""
@@ -349,20 +335,9 @@ func _launch() -> void:
         return
     var callsign := _callsign.text.strip_edges()
     var role: String = ROLES[_selected_role][0]
-    var total := _players.selected + 1
-    var ai := _ai.selected
+    var ai_count := _ai.get_selected_id()
     var difficulty := _difficulty.get_item_text(_difficulty.selected)
-    if total - ai > 1:
-        LobbyClient.mission_to_host = {
-            "callsign": callsign,
-            "specialist": role,
-            "difficulty": difficulty,
-            "total_players": total,
-            "ai_players": ai,
-        }
-        get_tree().change_scene_to_file("res://scenes/MissionLobby.tscn")
-        return
-    if not GameState.store_mission(callsign, difficulty, total, role, ai):
+    if not GameState.store_mission(callsign, difficulty, role, ai_count):
         _error.show()
         _scroll.ensure_control_visible.call_deferred(_error)
         return

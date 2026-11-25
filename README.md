@@ -1,7 +1,7 @@
 # Last Hegemon
 
 A **Godot 4.7** card game where you command a carrier and defeat the enemy armada before it destroys your crew.
-You can play alone or work with other players. Use cards to attack enemy ships, activate your systems, and
+Play solo or bring up to three AI teammates. Use cards to attack enemy ships, activate your systems, and
 survive their return fire. Defeat all twelve ships — Vanguards, Commanders, then Hegemons — to win.
 
 ## Code & Assets
@@ -30,18 +30,12 @@ survive their return fire. Defeat all twelve ships — Vanguards, Commanders, th
 | `script_templates/` | Custom script templates available in the Godot editor. |
 | `scripts/` | GDScript code for game rules, state, UI, and interactions. |
 | `shaders/` | Godot shaders for backgrounds, lighting, and visual effects. |
-| `supabase/` | SQL setup scripts for online matchmaking and mission data. |
 | `tests/` | Automated gameplay and rules regression tests. |
 | `text_editor_themes/` | Custom Godot script editor color themes. |
 | `tools/` | Developer utilities for installing, configuring, and verifying the project. |
 | `tools/ci/` | Scripts used by CI to build mobile targets and package the web release. |
 | `website/` | Mossy Tree Studio website source. The web workflow packages it with the Godot export at `/play/`. |
 | `website/assets/` | Images and static resources used by the studio website. |
-
-## Online Matchmaking via Supabase
-
-See [SUPABASE_MATCHMAKING.md](SUPABASE_MATCHMAKING.md) for setup, architecture,
-multiplayer scope, and two-device testing instructions.
 
 ## Web & Mobile Builds / Releases
 

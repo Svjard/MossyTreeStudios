@@ -1,10 +1,6 @@
 extends Control
 ## Responsive iOS/iPadOS menu: 1-column portrait, 4-column landscape.
-## New Game and Load Game currently manage a saved mission configuration;
-## playable tactical combat is intentionally outside this menu prototype.
 
-const MAIN_MENU = "res://scenes/MainMenu.tscn"
-const MISSION_SELECT = "res://scenes/MissionSelect.tscn"
 const INTRO_SCENE = "res://scenes/Boot.tscn"
 const SETTINGS_SCENE = "res://scenes/Settings.tscn"
 const STARFIELD_SCENE = preload("res://scenes/Starfield.tscn")
@@ -13,8 +9,6 @@ const OFFWHITE = Color(0.88, 0.95, 0.98, 1.0)
 const MUTED = Color(0.53, 0.69, 0.76, 1.0)
 const CYAN = Color(0.29, 0.81, 0.99, 1.0)
 const DARK = Color(0.018, 0.057, 0.097, 0.95)
-
-@export var mission_selection := false
 
 var starfield: ColorRect
 var star_material: ShaderMaterial
@@ -110,16 +104,6 @@ func _build_navigation() -> void:
     button_bar.add_theme_constant_override("h_separation", 14)
     button_bar.add_theme_constant_override("v_separation", 10)
     add_child(button_bar)
-
-    if mission_selection:
-        var new_mission := _create_button("NEW MISSION", true)
-        new_mission.pressed.connect(_open_new_mission)
-        var join_mission := _create_button("JOIN EXISTING MISSION", false)
-        join_mission.pressed.connect(_open_join_mission)
-        var back := _create_button("BACK TO MENU", false)
-        back.pressed.connect(_return_to_main_menu)
-        buttons = [new_mission, join_mission, back]
-        return
 
     var new_game := _create_button("NEW GAME", true)
     new_game.pressed.connect(_open_new_game)
@@ -309,10 +293,6 @@ func _open_overlay(heading: String, description: String) -> void:
     text_label.custom_minimum_size.y = 45
     overlay_body.add_child(text_label)
 
-func _add_field_label(value: String) -> void:
-    var label := _make_label(value, 16, OFFWHITE)
-    overlay_body.add_child(label)
-
 func _add_modal_button(value: String, callback: Callable) -> void:
     var button := Button.new()
     button.text = value
@@ -331,16 +311,6 @@ func _open_settings() -> void:
     get_tree().change_scene_to_file(SETTINGS_SCENE)
 
 func _open_new_game() -> void:
-    get_tree().change_scene_to_file(MISSION_SELECT)
-
-func _return_to_main_menu() -> void:
-    get_tree().change_scene_to_file(MAIN_MENU)
-
-func _open_join_mission() -> void:
-    LobbyClient.mission_to_host = {}
-    get_tree().change_scene_to_file("res://scenes/MissionLobby.tscn")
-
-func _open_new_mission() -> void:
     get_tree().change_scene_to_file("res://scenes/NewGame.tscn")
 
 func _open_load_game() -> void:
@@ -358,8 +328,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
         return
     if overlay_panel.visible:
         _close_overlay()
-    elif mission_selection:
-        _return_to_main_menu()
     else:
         return
     get_viewport().set_input_as_handled()
