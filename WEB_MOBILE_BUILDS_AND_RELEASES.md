@@ -1,8 +1,9 @@
 ## GitHub Actions mobile builds and releases
 
-**Game CI** runs on pushes and pull requests. It checks assets, imports the
-Godot project, and runs headless gameplay tests once before the platform jobs.
-The workflow publishes a debug APK and an unsigned iOS archive as artifacts.
+**Game CI and releases** runs on pushes and pull requests. It checks assets,
+imports the Godot project, and runs headless gameplay tests once before the
+platform jobs. Pull requests and pushes to other branches publish a debug APK
+and an unsigned iOS archive. Pushes to `main` produce signed mobile artifacts.
 Pull requests and pushes to `main` also build the studio site and web game.
 These checks use Godot 4.7.2,
 OpenJDK 17, Android target API 36, and Xcode on a macOS 26 runner.
@@ -66,10 +67,10 @@ PowerShell, replacing the path for each secret.
 
 ### Upload signed builds automatically
 
-Once store signing and first-upload setup are complete, a push to `main`
-starts **Mobile store uploads**. After the gameplay tests pass, it signs and
-uploads the IPA to TestFlight and the AAB to Google Play as a draft on the
-**Internal testing** track.
+On a push to `main`, after gameplay tests pass, the workflow builds the signed
+Android and iOS packages and the web bundle in parallel. Once all three builds
+succeed, it uploads the IPA to TestFlight and the AAB to Google Play as an
+**Internal testing** draft and deploys the web bundle to Cloudflare Workers.
 
 | Optional GitHub repository variable | Default | Purpose |
 |---|---|---|
@@ -84,9 +85,9 @@ the respective consoles.
 
 ### Build or upload on demand
 
-1. In GitHub, open **Actions → Mobile store uploads → Run workflow** and select the
-   default branch.
-2. Choose **ios**, **android**, or **both**, set the app version, and use a
+1. In GitHub, open **Actions → Game CI and releases → Run workflow** and select `main`.
+2. Choose **ios**, **android**, or **both**. Leave the app version and build
+   number blank to use the automatic values, or enter a version and an unused
    build number higher than the last one uploaded to either selected store.
 3. Leave **upload** checked to send the IPA to TestFlight and the Android
    package to Google Play as an **Internal testing** draft. Uncheck it for signed
@@ -95,14 +96,14 @@ the respective consoles.
    app whose Play Console accepts APK uploads. The Android job always retains
    both signed files as artifacts. [Android App Bundle requirement](https://docs.godotengine.org/en/4.7/tutorials/export/exporting_for_android.html)
 
-To retry after a partial upload, select only the platform that failed. A rerun
-uses the original build number. If the store already accepted that number, start
-a new run or provide a fresh number in **Run workflow**. Keep the next automatic
+If an upload job fails, rerun failed jobs to retry the upload using the signed
+artifact and original build number. If the store already accepted that number,
+start a new run for that platform with a fresh number. Keep the next automatic
 build above any numbers reserved by manual uploads.
 
 ## Browser build and Cloudflare Workers
 
-The [Game CI workflow](.github/workflows/ci.yml) exports Last Hegemon with Godot
+The [Game CI and releases workflow](.github/workflows/mobile-release.yml) exports Last Hegemon with Godot
 4.7.2 and packages it with the Mossy Tree Studio site in `website/`. Every
 pull request and push to `main` produces a `studio-worker` artifact. The
 homepage links to the game at `/play/`. GitHub Actions deploys both together
@@ -117,9 +118,8 @@ these repository settings.
 | `CLOUDFLARE_ACCOUNT_ID` | Variable | Account ID for the account that owns the Worker |
 | `CLOUDFLARE_API_TOKEN` | Secret | Token scoped to that account with Workers Scripts Edit permission or equivalent Worker editor access |
 
-A successful build from a push to `main` or a manual run from `main`
-deploys the combined bundle once the settings are present. For a manual run,
-open **Actions → Game CI → Run workflow**.
+A push to `main` or a manual run from `main` with **both** selected and **upload**
+enabled deploys the combined bundle after the mobile and web builds succeed.
 The Worker keeps its existing domain configuration. After the first deploy,
 open `https://mossytreestudio.dev/` and use **Play in browser** to check `/play/`.
 See [Cloudflare's Worker deployment permissions](https://developers.cloudflare.com/workers/authorization/workers/).

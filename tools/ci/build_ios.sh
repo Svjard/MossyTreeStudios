@@ -40,9 +40,22 @@ if [[ "${CI_SIGNED:-false}" == true ]]; then
 fi
 
 python3 tools/ci/configure_export.py
-if [[ "${CI_SIGNED:-false}" == true && "$profile_app" != *".$IOS_BUNDLE_ID" ]]; then
-  echo "The provisioning profile does not match IOS_BUNDLE_ID." >&2
-  exit 1
+if [[ "${CI_SIGNED:-false}" == true ]]; then
+  if [[ "$profile_app" != *".$IOS_BUNDLE_ID" ]]; then
+    echo "The provisioning profile does not match IOS_BUNDLE_ID." >&2
+    exit 1
+  fi
+  keychain_password="$(openssl rand -hex 24)"
+  printf '%s' "$APPLE_CERTIFICATE_P12_B64" | base64 -D > "$work/signing.p12"
+  security create-keychain -p "$keychain_password" "$keychain"
+  security set-keychain-settings -lut 21600 "$keychain"
+  security unlock-keychain -p "$keychain_password" "$keychain"
+  if ! security import "$work/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign; then
+    echo "::error::Could not import the Apple Distribution .p12. In the testflight environment, verify that APPLE_CERTIFICATE_PASSWORD is the export password for the .p12 stored in APPLE_CERTIFICATE_P12_B64."
+    exit 1
+  fi
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
+  security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
 fi
 
 xcodebuild -version
@@ -59,15 +72,6 @@ if [[ "${CI_SIGNED:-false}" != true ]]; then
   ditto -c -k --keepParent "$archive" "$output/LastHegemon-unsigned.xcarchive.zip"
   exit
 fi
-
-keychain_password="$(openssl rand -hex 24)"
-printf '%s' "$APPLE_CERTIFICATE_P12_B64" | base64 -D > "$work/signing.p12"
-security create-keychain -p "$keychain_password" "$keychain"
-security set-keychain-settings -lut 21600 "$keychain"
-security unlock-keychain -p "$keychain_password" "$keychain"
-security import "$work/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
-security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
 
 profile_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
 mkdir -p "$profile_dir"
