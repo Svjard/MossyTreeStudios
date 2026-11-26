@@ -17,7 +17,8 @@ if [[ "${CI_SIGNED:-false}" == true ]]; then
   cleanup() {
     if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" >/dev/null 2>&1 || true; fi
     if [[ -n "$profile_path" ]]; then rm -f "$profile_path"; fi
-    rm -f "$work/signing.p12" "$work/app.mobileprovision" "$work/profile.plist"
+    rm -f "$work/signing.p12" "$work/signing-compatible.p12" "$work/signing-encrypted.pem" \
+      "$work/app.mobileprovision" "$work/profile.plist"
   }
   trap cleanup EXIT
   printf '%s' "$APPLE_PROVISIONING_PROFILE_B64" | base64 -D > "$work/app.mobileprovision"
@@ -45,14 +46,36 @@ if [[ "${CI_SIGNED:-false}" == true ]]; then
     echo "The provisioning profile does not match IOS_BUNDLE_ID." >&2
     exit 1
   fi
-  keychain_password="$(openssl rand -hex 24)"
-  printf '%s' "$APPLE_CERTIFICATE_P12_B64" | base64 -D > "$work/signing.p12"
+  openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
+  if ! printf '%s' "$APPLE_CERTIFICATE_P12_B64" | base64 -D > "$work/signing.p12"; then
+    echo "::error::APPLE_CERTIFICATE_P12_B64 is not valid Base64. Copy it again from the .p12 file."
+    exit 1
+  fi
+  if ! "$openssl_bin" pkcs12 -legacy -in "$work/signing.p12" -passin env:APPLE_CERTIFICATE_PASSWORD -noout; then
+    echo "::error::OpenSSL could not verify the .p12. Check that APPLE_CERTIFICATE_P12_B64 contains the complete PKCS#12 file and APPLE_CERTIFICATE_PASSWORD is its export password."
+    exit 1
+  fi
+
+  keychain_password="$("$openssl_bin" rand -hex 24)"
   security create-keychain -p "$keychain_password" "$keychain"
   security set-keychain-settings -lut 21600 "$keychain"
   security unlock-keychain -p "$keychain_password" "$keychain"
   if ! security import "$work/signing.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign; then
-    echo "::error::Could not import the Apple Distribution .p12. In the testflight environment, verify that APPLE_CERTIFICATE_PASSWORD is the export password for the .p12 stored in APPLE_CERTIFICATE_P12_B64."
-    exit 1
+    echo "OpenSSL verified the .p12 password. Retrying Keychain import with a compatible PKCS#12 encoding."
+    # Keep the intermediate private key encrypted with the temporary keychain password.
+    if ! SIGNING_REPACK_PASSWORD="$keychain_password" "$openssl_bin" pkcs12 -legacy \
+      -in "$work/signing.p12" -passin env:APPLE_CERTIFICATE_PASSWORD \
+      -passout env:SIGNING_REPACK_PASSWORD -out "$work/signing-encrypted.pem" ||
+      ! SIGNING_REPACK_PASSWORD="$keychain_password" "$openssl_bin" pkcs12 -export \
+        -in "$work/signing-encrypted.pem" -passin env:SIGNING_REPACK_PASSWORD -passout env:SIGNING_REPACK_PASSWORD \
+        -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -out "$work/signing-compatible.p12"; then
+      echo "::error::Could not repackage the verified .p12. Check that it contains the Apple Distribution certificate and its private key."
+      exit 1
+    fi
+    if ! security import "$work/signing-compatible.p12" -k "$keychain" -P "$keychain_password" -T /usr/bin/codesign; then
+      echo "::error::Keychain rejected the Apple Distribution identity after the .p12 password was verified and the file was repackaged."
+      exit 1
+    fi
   fi
   security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" >/dev/null
   security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
