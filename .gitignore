@@ -1,27 +1,13 @@
-.godot/
 .DS_Store
-*.translation
 Thumbs.db
-assets/fonts/*.ttf
-assets/fonts/*.otf
-
-# Local mobile export output and signing files
-/android/build/
-/build/
-*.apk
-*.aab
-*.ipa
-*.xcarchive/
-*.xcarchive.zip
-*.p12
-*.p8
-*.mobileprovision
-*.jks
-*.keystore
 
 # Local secrets
 /.secrets/
 .env
 .env.*
 !.env.example
+*.p12
+*.p8
+*.jks
+*.keystore
 play-service-account.json

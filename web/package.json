@@ -1,0 +1,16 @@
+{
+  "name": "mossy-tree-studio-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test games/last-hegemon/rules.test.mjs"
+  },
+  "dependencies": { "phaser": "4.1.0" },
+  "devDependencies": { "typescript": "5.9.3", "vite": "7.2.2" }
+}
+
