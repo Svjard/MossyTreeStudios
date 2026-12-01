@@ -1,4 +1,4 @@
-import { asset } from './art.ts';
+import { asset } from '../last-hegemon/art.ts';
 import { createStormShader } from './storm-shader.ts';
 
 const logoHold = 700;

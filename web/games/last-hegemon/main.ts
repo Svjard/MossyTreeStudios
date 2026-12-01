@@ -8,7 +8,7 @@ import {
 import { loadSettings, loadSlot, saveSettings, saveSlot, slots } from './storage.ts';
 import { boardTour, createTraining, hullCheckIntroduction, lessons, train, type Training } from './tutorial.ts';
 import { missionReference, roleDescriptions } from './reference.ts';
-import { stormIntro } from './storm-intro.ts';
+import { stormIntro } from '../shared/storm-intro.ts';
 
 const ui = document.querySelector<HTMLDivElement>('#game-ui')!;
 const dialog = document.querySelector<HTMLDialogElement>('#dialog')!;

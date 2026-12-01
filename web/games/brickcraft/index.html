@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#071421">
+  <meta name="description" content="Brickcraft is a breakout style game where bricks can supply raw materials. You smash the brick, catch the resources that might fall, then spend them at the workshop between levels to forge better balls, paddles, charms, and one-shot tools. Levels span five biomes which take you from the Clay Pits to the Deep Core.">
+  <title>Brickcraft | Mossy Tree Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="./game.css">
+</head>
+<body>
+  <main id="storm" class="storm" aria-label="Mossy Tree Studio intro"></main>
+  <header class="site-bar" hidden>
+    <a href="../../#games">← Mossy Tree Studio</a>
+  </header>
+  <main class="game-shell" hidden>
+    <header class="game-titlebar">
+      <h1>Brickcraft</h1>
+      <nav class="row mission-navigation" aria-label="Mission navigation" hidden></nav>
+    </header>
+    <p class="command-panel"><span>Awaiting Crew Command</span></p>
+    <div id="stage" aria-hidden="true"></div>
+    <div id="game-ui"></div>
+  </main>
+  <noscript>Enable JavaScript to play Brickcraft.</noscript>
+  <dialog id="dialog"></dialog>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
