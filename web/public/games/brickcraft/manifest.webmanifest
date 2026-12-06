@@ -1,0 +1,22 @@
+{
+  "start_url": "./",
+  "id": "./",
+  "short_name": "Brickcraft",
+  "display": "standalone",
+  "background_color": "#071421",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "theme_color": "#071421",
+  "name": "Brickcraft",
+  "scope": "./"
+}

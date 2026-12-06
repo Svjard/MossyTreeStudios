@@ -1,4 +1,4 @@
-import { asset } from '../last-hegemon/art.ts';
+import { asset } from '../last-hegemon/assets/art.ts';
 import { createStormShader } from './storm-shader.ts';
 
 const logoHold = 700;
@@ -12,26 +12,15 @@ const branches = [
   [[.65,.61],[.52,.67],[.55,.75],[.47,.79],[.43,.9]],
 ];
 
-export function stormIntro(
+export function mountStorm(
   host: HTMLElement, options: { reduceMotion: boolean; effects: number },
-  onStart: () => void, onFinish: () => void,
-): void {
-  const logo = document.createElement('img');
-  logo.src = asset('mossy_tree_studio.png');
-  logo.alt = 'Mossy Tree Studio';
+  onFinish: () => void,
+) {
   let canvas = document.createElement('canvas');
   const shader = options.reduceMotion ? null : createStormShader(canvas, (strike - logoHold) / 1000);
   if (!shader) canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
-  const start = document.createElement('button');
-  start.type = 'button';
-  start.className = 'primary start-game';
-  start.textContent = 'Start Game';
-  const skip = document.createElement('button');
-  skip.type = 'button';
-  skip.textContent = 'Skip Intro';
-  skip.hidden = true;
-  host.replaceChildren(logo, canvas, start, skip);
+  host.append(canvas);
 
   const context = shader ? null : canvas.getContext('2d');
   let frame = 0;
@@ -69,7 +58,7 @@ export function stormIntro(
   });
   resize.observe(host);
 
-  function finish(): void {
+  function dispose(): void {
     if (finished) return;
     finished = true;
     cancelAnimationFrame(frame);
@@ -77,13 +66,13 @@ export function stormIntro(
     resize.disconnect();
     shader?.dispose();
     if (audio) void audio.close().catch(() => {});
-    host.removeEventListener('keydown', key);
-    host.replaceChildren();
-    onFinish();
+    canvas.remove();
   }
 
-  function key(event: KeyboardEvent): void {
-    if (started && event.key === 'Escape') finish();
+  function finish(): void {
+    if (finished) return;
+    dispose();
+    onFinish();
   }
 
   async function scheduleThunder(): Promise<void> {
@@ -156,11 +145,8 @@ export function stormIntro(
   }
 
   function play(): void {
+    if (started || finished) return;
     started = true;
-    start.hidden = true;
-    skip.hidden = false;
-    skip.focus({ preventScroll: true });
-    onStart();
     void scheduleThunder();
     const since = performance.now();
     function animate(timestamp: number): void {
@@ -171,7 +157,43 @@ export function stormIntro(
     timer = window.setTimeout(finish, options.reduceMotion ? logoHold : duration);
   }
 
-  start.addEventListener('click', play, { once: true });
+  return { play, finish, dispose };
+}
+
+export function stormIntro(
+  host: HTMLElement, options: { reduceMotion: boolean; effects: number },
+  onStart: () => void, onFinish: () => void,
+): void {
+  const logo = document.createElement('img');
+  logo.src = asset('mossy_tree_studio.png');
+  logo.alt = 'Mossy Tree Studio';
+  const start = document.createElement('button');
+  start.type = 'button';
+  start.className = 'primary start-game';
+  start.textContent = 'Start Game';
+  const skip = document.createElement('button');
+  skip.type = 'button';
+  skip.textContent = 'Skip Intro';
+  skip.hidden = true;
+  host.replaceChildren(logo);
+  const { play, finish } = mountStorm(host, options, () => {
+    host.removeEventListener('keydown', key);
+    host.replaceChildren();
+    onFinish();
+  });
+  host.append(start, skip);
+
+  function key(event: KeyboardEvent): void {
+    if (start.hidden && event.key === 'Escape') finish();
+  }
+
+  start.addEventListener('click', () => {
+    start.hidden = true;
+    skip.hidden = false;
+    skip.focus({ preventScroll: true });
+    onStart();
+    play();
+  }, { once: true });
   skip.addEventListener('click', finish);
   host.addEventListener('keydown', key);
   start.focus({ preventScroll: true });

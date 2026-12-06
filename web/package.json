@@ -3,14 +3,23 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test games/last-hegemon/rules.test.mjs"
+    "test": "node --experimental-strip-types --test games/last-hegemon/logic/rules.test.mjs"
   },
-  "dependencies": { "phaser": "4.1.0" },
-  "devDependencies": { "typescript": "5.9.3", "vite": "7.2.2" }
+  "devDependencies": {
+    "@types/react": "18.3.31",
+    "@types/react-dom": "18.3.7",
+    "typescript": "5.9.3",
+    "vite": "7.2.2"
+  },
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  }
 }
-

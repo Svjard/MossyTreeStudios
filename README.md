@@ -7,6 +7,7 @@ A TypeScript and Vite site with standalone browser games. The studio home page i
 Use Node.js 22.12+.
 
 ```sh
+cd web
 npm ci
 npm run dev
 ```
@@ -19,7 +20,7 @@ npm run build
 npm run preview
 ```
 
-Deploy the contents of `dist/` to a static host with directory indexes enabled. Publish the entire directory so the studio, game page, and bundled assets stay together. The browser game runs on Phaser 4 and stores mission progress locally.
+Deploy the contents of `dist/` to a static host with directory indexes enabled. Publish the entire directory so the studio, game page, and bundled assets stay together. Last Hegemon uses React and native WebGL and stores mission progress locally.
 
 ## Cloudflare deployment
 
